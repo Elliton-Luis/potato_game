@@ -301,20 +301,26 @@ export class GameRenderer {
     }
     ctx.translate(-Math.round(this.camX) + shakeX, -Math.round(this.camY) + shakeY);
 
-    // Subtle crisp architectural grid across world
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
+    // Modern minimalist architectural dot-matrix + subtle sector lines
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
     ctx.lineWidth = 1;
-    for (let x = 64; x < W; x += 64) {
+    for (let x = 128; x < W; x += 128) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, H);
       ctx.stroke();
     }
-    for (let y = 64; y < H; y += 64) {
+    for (let y = 128; y < H; y += 128) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+    for (let x = 64; x < W; x += 64) {
+      for (let y = 64; y < H; y += 64) {
+        ctx.fillRect(x - 1, y - 1, 2, 2);
+      }
     }
 
     // Gentle floating ambient motes (skipped in low-FX mode)
@@ -347,38 +353,39 @@ export class GameRenderer {
       this._drawHazardWall(ctx, bounds.right, 50, (W - 60) - bounds.right, bounds.bottom - 50, false);
     }
 
-    // Map solids & platforms (clean layered look)
+    // Map solids & platforms (modern matte obsidian + sharp volt/hot neon trim)
     for (const s of map.solids) {
       if (s.oneWay) {
         ctx.save();
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath();
-        ctx.roundRect(s.x, s.y, s.w, s.h, 6);
-        ctx.fill();
-        // Glowing neon top strip
+        ctx.fillStyle = '#18181f';
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+        // Sharp neon top trim
         ctx.fillStyle = map.accent;
-        ctx.beginPath();
-        ctx.roundRect(s.x, s.y, s.w, 5, [6, 6, 0, 0]);
-        ctx.fill();
-        // Soft underside shadow line
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(s.x + 4, s.y + s.h - 4, s.w - 8, 4);
+        ctx.fillRect(s.x, s.y, s.w, 4);
+        // Subtle crisp border
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(s.x + 0.5, s.y + 0.5, s.w - 1, s.h - 1);
         ctx.restore();
       } else {
         ctx.save();
-        const blockGrad = ctx.createLinearGradient(s.x, s.y, s.x, s.y + s.h);
-        blockGrad.addColorStop(0, '#253248');
-        blockGrad.addColorStop(1, '#131b2b');
-        ctx.fillStyle = blockGrad;
-        ctx.beginPath();
-        ctx.roundRect(s.x, s.y, s.w, s.h, 6);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+        ctx.fillStyle = '#14141a';
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+        ctx.strokeStyle = '#323240';
         ctx.lineWidth = 2;
-        ctx.stroke();
-        // Crisp top highlight
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-        ctx.fillRect(s.x + 4, s.y + 2, s.w - 8, 3);
+        ctx.strokeRect(s.x + 1, s.y + 1, s.w - 2, s.h - 2);
+        // Top highlight edge
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.fillRect(s.x + 2, s.y + 2, s.w - 4, 2);
+
+        // Tall vertical wall-jump towers get crisp neon grip chevrons on both sides!
+        if (s.h >= 140 && s.w <= 60) {
+          ctx.fillStyle = map.accent;
+          for (let gy = s.y + 18; gy < s.y + s.h - 14; gy += 28) {
+            ctx.fillRect(s.x, gy, 4, 12);
+            ctx.fillRect(s.x + s.w - 4, gy, 4, 12);
+          }
+        }
         ctx.restore();
       }
     }

@@ -5,9 +5,9 @@ export const MAPS = {
   factory: {
     id: 'factory',
     name: 'Fábrica Ácida',
-    bgTop: '#0b1020',
-    bgBottom: '#151c2e',
-    accent: '#a3e635',
+    bgTop: '#09090d',
+    bgBottom: '#111118',
+    accent: '#d9ff00',
     // Solid blocks & one-way platforms: { x, y, w, h, oneWay?: boolean }
     solids: [
       // Outer shell (floor at y=1160, ceiling at y=40, walls at x=60 and x=2140)
@@ -97,9 +97,9 @@ export const MAPS = {
   cauldron: {
     id: 'cauldron',
     name: 'Caldeirão Caótico',
-    bgTop: '#160b1c',
-    bgBottom: '#26122c',
-    accent: '#fb923c',
+    bgTop: '#0d0910',
+    bgBottom: '#19101f',
+    accent: '#ff4d00',
     solids: [
       // Outer shell
       { x: 60, y: 1160, w: 2080, h: 60 },
