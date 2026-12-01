@@ -126,6 +126,13 @@ export class SoundEngine {
       case 'jump_pad':
         this._tone('sine', 240, 820, 0.18, 0.24);
         break;
+      case 'wall_jump':
+        this._tone('triangle', 320, 620, 0.09, 0.2);
+        this._noise(0.05, 2200, 0.12);
+        break;
+      case 'double_jump':
+        this._tone('sine', 420, 740, 0.08, 0.16);
+        break;
       case 'pickup':
         this._tone('triangle', 440, 880, 0.11, 0.18);
         break;

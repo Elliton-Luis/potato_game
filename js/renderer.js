@@ -23,6 +23,9 @@ export class GameRenderer {
     }));
     this.shakeTime = 0;
     this.shakeMag = 0;
+    this.camX = (CONFIG.WORLD_W - CONFIG.VIEW_W) * 0.5;
+    this.camY = (CONFIG.WORLD_H - CONFIG.VIEW_H) * 0.5;
+    this.camInitialized = false;
     this.reduceParticles = false;
     this.reduceShake = false;
     this.time = 0;
@@ -41,6 +44,7 @@ export class GameRenderer {
     this.banners = [];
     this.shakeTime = 0;
     this.shakeMag = 0;
+    this.camInitialized = false;
   }
 
   addShake(mag, dur = 0.2) {
@@ -150,6 +154,14 @@ export class GameRenderer {
         this.spawnParticles(ev.x, ev.y, '#a3e635', 12, 280, 4);
         this.spawnRing(ev.x, ev.y, 42, '#a3e635', 0.2);
         break;
+      case 'wall_jump':
+        this.spawnParticles(ev.x, ev.y, '#e2e8f0', 9, 220, 3.5);
+        this.spawnRing(ev.x, ev.y, 32, '#e2e8f0', 0.16);
+        break;
+      case 'double_jump':
+        this.spawnParticles(ev.x, ev.y + 12, '#38bdf8', 8, 190, 3.2);
+        this.spawnRing(ev.x, ev.y + 12, 28, '#38bdf8', 0.15);
+        break;
       case 'pickup':
         this.spawnRing(ev.x, ev.y, 40, '#facc15', 0.2);
         break;
@@ -194,6 +206,8 @@ export class GameRenderer {
 
   render(state, dt, options = {}) {
     const ctx = this.ctx;
+    const VW = CONFIG.VIEW_W;
+    const VH = CONFIG.VIEW_H;
     const W = CONFIG.WORLD_W;
     const H = CONFIG.WORLD_H;
     this.time += dt;
@@ -235,30 +249,59 @@ export class GameRenderer {
 
     const map = getMap(state ? state.mapId : 'factory');
 
-    ctx.save();
-    // Screen shake offset
-    if (this.shakeTime > 0 && !this.reduceShake) {
-      this.shakeTime = Math.max(0, this.shakeTime - dt);
-      const mag = this.shakeMag * (this.shakeTime > 0 ? 1 : 0);
-      ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
-      this.shakeMag *= 0.9;
+    // Smooth follow camera (tracks local player, or bomb holder if spectating)
+    if (state && state.players && state.players.length) {
+      let focus = state.players.find((p) => p.id === options.localPlayerId && p.alive);
+      if (!focus && state.bomb && state.bomb.holderId) {
+        focus = state.players.find((p) => p.id === state.bomb.holderId && p.alive);
+      }
+      if (!focus) {
+        focus = state.players.find((p) => p.alive) || state.players[0];
+      }
+      if (focus) {
+        const lookX = (focus.vx || 0) * 0.14;
+        const lookY = (focus.vy || 0) * 0.08;
+        const targetX = Math.max(0, Math.min(W - VW, focus.x + lookX - VW * 0.5));
+        const targetY = Math.max(0, Math.min(H - VH, focus.y + lookY - VH * 0.5));
+        if (!this.camInitialized) {
+          this.camX = targetX;
+          this.camY = targetY;
+          this.camInitialized = true;
+        } else {
+          const smooth = 1 - Math.exp(-8.5 * Math.min(0.1, dt));
+          this.camX += (targetX - this.camX) * smooth;
+          this.camY += (targetY - this.camY) * smooth;
+        }
+      }
     }
 
-    // Layered atmospheric background
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    // Screen-space atmospheric background
+    const grad = ctx.createLinearGradient(0, 0, 0, VH);
     grad.addColorStop(0, map.bgTop);
     grad.addColorStop(1, map.bgBottom);
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, VW, VH);
 
-    // Soft center radial spotlight
-    const spot = ctx.createRadialGradient(W * 0.5, H * 0.45, 40, W * 0.5, H * 0.5, W * 0.58);
+    const spot = ctx.createRadialGradient(VW * 0.5, VH * 0.45, 40, VW * 0.5, VH * 0.5, VW * 0.62);
     spot.addColorStop(0, map.id === 'cauldron' ? 'rgba(251, 146, 60, 0.11)' : 'rgba(163, 230, 53, 0.08)');
     spot.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = spot;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, VW, VH);
 
-    // Subtle crisp architectural grid
+    ctx.save();
+    // Apply camera translation + screen shake
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shakeTime > 0 && !this.reduceShake) {
+      this.shakeTime = Math.max(0, this.shakeTime - dt);
+      const mag = this.shakeMag * (this.shakeTime > 0 ? 1 : 0);
+      shakeX = (Math.random() - 0.5) * mag * 2;
+      shakeY = (Math.random() - 0.5) * mag * 2;
+      this.shakeMag *= 0.9;
+    }
+    ctx.translate(-Math.round(this.camX) + shakeX, -Math.round(this.camY) + shakeY);
+
+    // Subtle crisp architectural grid across world
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
     ctx.lineWidth = 1;
     for (let x = 64; x < W; x += 64) {
@@ -293,15 +336,15 @@ export class GameRenderer {
 
     if (!state) {
       ctx.restore();
-      return;
+      return { x: this.camX, y: this.camY };
     }
 
     // Shrinking acid danger zones with diagonal caution stripes
     const shrinkInset = state.events ? state.events.shrinkInset || 0 : 0;
     const bounds = getPlayableBounds(shrinkInset);
     if (shrinkInset > 1) {
-      this._drawHazardWall(ctx, 60, 50, bounds.left - 60, 600, true);
-      this._drawHazardWall(ctx, bounds.right, 50, (W - 60) - bounds.right, 600, false);
+      this._drawHazardWall(ctx, 60, 50, bounds.left - 60, bounds.bottom - 50, true);
+      this._drawHazardWall(ctx, bounds.right, 50, (W - 60) - bounds.right, bounds.bottom - 50, false);
     }
 
     // Map solids & platforms (clean layered look)
@@ -378,6 +421,30 @@ export class GameRenderer {
         ctx.lineTo(cx, cy - 2);
         ctx.lineTo(cx + 8, cy + 4);
         ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Horizontal turbo boost strips
+    if (map.boostPads) {
+      for (const bp of map.boostPads) {
+        const dir = bp.vx >= 0 ? 1 : -1;
+        ctx.save();
+        ctx.fillStyle = 'rgba(14, 116, 144, 0.75)';
+        ctx.beginPath();
+        ctx.roundRect(bp.x, bp.y, bp.w, bp.h, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        const shift = ((this.time * 90) % 24) * dir;
+        for (let cx = bp.x + 16; cx < bp.x + bp.w - 16; cx += 24) {
+          const px = cx + shift * 0.4;
+          ctx.beginPath();
+          ctx.moveTo(px - 5 * dir, bp.y + 3);
+          ctx.lineTo(px + 3 * dir, bp.y + bp.h * 0.5);
+          ctx.lineTo(px - 5 * dir, bp.y + bp.h - 3);
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
@@ -534,8 +601,9 @@ export class GameRenderer {
 
     ctx.restore();
 
-    // Screen-space HUD overlays (unaffected by shake)
+    // Screen-space HUD overlays (unaffected by camera or shake)
     this._drawHud(ctx, state, remSec, urgency, options);
+    return { x: this.camX, y: this.camY };
   }
 
   _drawHazardWall(ctx, x, y, w, h, isLeft) {
@@ -788,8 +856,8 @@ export class GameRenderer {
   }
 
   _drawHud(ctx, state, remSec, urgency, options) {
-    const W = CONFIG.WORLD_W;
-    const H = CONFIG.WORLD_H;
+    const W = CONFIG.VIEW_W;
+    const H = CONFIG.VIEW_H;
 
     // Pulsing danger border vignette when local player holds the bomb and fuse is low
     const bomb = state.bomb;
@@ -898,6 +966,55 @@ export class GameRenderer {
       ctx.restore();
     }
 
+    // Off-screen Bomb Holder Radar Indicator (so you never get blindsided by luck!)
+    if (bomb && bomb.state === 'armed' && bomb.holderId && bomb.holderId !== options.localPlayerId) {
+      const holder = (state.players || []).find((p) => p.id === bomb.holderId && p.alive);
+      if (holder) {
+        const sx = holder.x - this.camX;
+        const sy = holder.y - this.camY;
+        const offScreen = sx < 24 || sx > W - 24 || sy < 24 || sy > H - 24;
+        if (offScreen) {
+          const cx = W * 0.5;
+          const cy = H * 0.5;
+          const ang = Math.atan2(sy - cy, sx - cx);
+          const pad = 42;
+          const rx = Math.max(pad, Math.min(W - pad, sx));
+          const ry = Math.max(pad + 26, Math.min(H - pad, sy));
+
+          ctx.save();
+          ctx.translate(rx, ry);
+          ctx.fillStyle = urgency > 0.65 ? '#ef4444' : '#f97316';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 17, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Direction pointer triangle
+          ctx.save();
+          ctx.rotate(ang);
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.moveTo(24, 0);
+          ctx.lineTo(15, -6);
+          ctx.lineTo(15, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          ctx.font = 'bold 13px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('💣', 0, 1);
+          ctx.restore();
+        }
+      }
+    }
+
+    // Compact tactical Minimap (bottom-right)
+    this._drawMinimap(ctx, state, options, W, H);
+
     // Floating event banners
     let by = 116;
     for (const b of this.banners) {
@@ -912,5 +1029,67 @@ export class GameRenderer {
       ctx.restore();
       by += 30;
     }
+  }
+
+  _drawMinimap(ctx, state, options, VW, VH) {
+    const map = getMap(state.mapId);
+    const mw = 190;
+    const mh = Math.round(mw * (CONFIG.WORLD_H / CONFIG.WORLD_W));
+    const mx = VW - mw - 18;
+    const my = VH - mh - 16;
+    const sx = mw / CONFIG.WORLD_W;
+    const sy = mh / CONFIG.WORLD_H;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 14, 26, 0.82)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(mx, my, mw, mh, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Platforms on minimap
+    for (const s of map.solids) {
+      ctx.fillStyle = s.oneWay ? 'rgba(163, 230, 53, 0.35)' : 'rgba(148, 163, 184, 0.38)';
+      ctx.fillRect(mx + s.x * sx, my + s.y * sy, Math.max(2, s.w * sx), Math.max(1.5, s.h * sy));
+    }
+
+    // Shrinking hazard walls on minimap
+    const shrink = state.events ? state.events.shrinkInset || 0 : 0;
+    if (shrink > 1) {
+      const bounds = getPlayableBounds(shrink);
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.32)';
+      ctx.fillRect(mx + 60 * sx, my + 50 * sy, (bounds.left - 60) * sx, (bounds.bottom - 50) * sy);
+      ctx.fillRect(mx + bounds.right * sx, my + 50 * sy, ((CONFIG.WORLD_W - 60) - bounds.right) * sx, (bounds.bottom - 50) * sy);
+    }
+
+    // Camera viewport box
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(mx + this.camX * sx, my + this.camY * sy, VW * sx, VH * sy);
+
+    // Alive players on minimap
+    const holderId = state.bomb && state.bomb.state === 'armed' ? state.bomb.holderId : null;
+    for (const p of state.players || []) {
+      if (!p.alive) continue;
+      const px = mx + p.x * sx;
+      const py = my + p.y * sy;
+      const isHolder = p.id === holderId;
+      const isLocal = p.id === options.localPlayerId;
+
+      if (isHolder) {
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = isLocal ? '#a3e635' : p.color;
+        ctx.beginPath();
+        ctx.arc(px, py, isLocal ? 3.5 : 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 }

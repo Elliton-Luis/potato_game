@@ -88,6 +88,10 @@ export function createPlayer({ id, peerId, name, colorIndex = 0, spawn = { x: 64
     // Action timers (in fixed 60Hz ticks)
     coyoteTicks: 0,
     jumpBufferTicks: 0,
+    airJumpsLeft: CONFIG.MAX_AIR_JUMPS,
+    wallDir: 0,        // -1 touching left wall, +1 touching right wall, 0 none
+    wallCoyoteTicks: 0,
+    lastWallDir: 0,
     dashTicks: 0,
     dashCooldown: 0,
     dashDirX: 1,

@@ -6,8 +6,12 @@ export class InputManager {
     this.canvas = canvas;
     this.keys = new Set();
     this.mouseDown = false;
+    this.mouseViewX = CONFIG.VIEW_W / 2;
+    this.mouseViewY = CONFIG.VIEW_H / 2;
     this.mouseWorldX = CONFIG.WORLD_W / 2;
     this.mouseWorldY = CONFIG.WORLD_H / 2;
+    this.camX = 0;
+    this.camY = 0;
     this.enabled = false;
 
     this._actionCounter = 1;
@@ -85,12 +89,21 @@ export class InputManager {
     this.keys.delete(e.code);
   }
 
+  setCamera(camX, camY) {
+    this.camX = camX || 0;
+    this.camY = camY || 0;
+    this.mouseWorldX = this.camX + this.mouseViewX;
+    this.mouseWorldY = this.camY + this.mouseViewY;
+  }
+
   _handleMouseMove(e) {
     if (!this.canvas) return;
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    this.mouseWorldX = ((e.clientX - rect.left) / rect.width) * CONFIG.WORLD_W;
-    this.mouseWorldY = ((e.clientY - rect.top) / rect.height) * CONFIG.WORLD_H;
+    this.mouseViewX = ((e.clientX - rect.left) / rect.width) * CONFIG.VIEW_W;
+    this.mouseViewY = ((e.clientY - rect.top) / rect.height) * CONFIG.VIEW_H;
+    this.mouseWorldX = this.camX + this.mouseViewX;
+    this.mouseWorldY = this.camY + this.mouseViewY;
   }
 
   _handleMouseDown(e) {

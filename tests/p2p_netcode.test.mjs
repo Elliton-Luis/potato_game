@@ -432,3 +432,48 @@ test('weapons: flying minigun lifts player into the air, mega MG auto-fires, air
   assert.equal(state.bomb.holderId, 'p2');
 });
 
+test('parkour: larger 2200x1240 arena, wall slide, wall jump, and double jump', () => {
+  assert.equal(CONFIG.WORLD_W, 2200);
+  assert.equal(CONFIG.WORLD_H, 1240);
+
+  const p1 = createPlayer({ id: 'p1', name: 'Ninja' });
+  const p2 = createPlayer({ id: 'p2', name: 'Other' });
+  const state = createMatchState({ matchId: 1, players: [p1, p2] });
+
+  // Place p1 airborne next to the left wall-jump pillar (x=260, y=690..1030) on its right face (x=302)
+  p1.x = 302 + CONFIG.PLAYER_RADIUS + 1;
+  p1.y = 850;
+  p1.vx = -60;
+  p1.vy = 450;
+  p1.onGround = false;
+  p1.airJumpsLeft = 0;
+
+  // Step 1 tick: collides with pillar -> wallDir = -1, wall slide caps vy!
+  stepMatchSimulation(state, 1000, () => 0.5);
+  assert.equal(p1.wallDir, -1);
+
+  // Step 1 more tick while falling on wall -> vy capped at WALL_SLIDE_MAX_VY
+  p1.vy = 500;
+  stepMatchSimulation(state, 1016, () => 0.5);
+  assert.ok(p1.vy <= CONFIG.WALL_SLIDE_MAX_VY + 5, `Expected wall slide cap, got vy=${p1.vy}`);
+
+  // Press jump while on wall -> Wall Jump launches right (+vx) and upward (-vy) and restores double jump!
+  p1.input.jumpId = 50;
+  p1.lastInputAt = 1032;
+  stepMatchSimulation(state, 1032, () => 0.5);
+  assert.ok(p1.vx > 400, `Expected wall jump vx > 400, got ${p1.vx}`);
+  assert.ok(p1.vy < -500, `Expected wall jump vy < -500, got ${p1.vy}`);
+  assert.equal(p1.airJumpsLeft, CONFIG.MAX_AIR_JUMPS);
+
+  // Press jump again mid-air -> Double Jump!
+  p1.wallDir = 0;
+  p1.wallCoyoteTicks = 0;
+  p1.vy = 100;
+  p1.input.jumpId = 51;
+  p1.lastInputAt = 1100;
+  stepMatchSimulation(state, 1100, () => 0.5);
+  assert.ok(p1.vy < -450, `Expected double jump upward vy, got ${p1.vy}`);
+  assert.equal(p1.airJumpsLeft, 0);
+});
+
+

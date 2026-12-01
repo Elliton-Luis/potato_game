@@ -43,50 +43,58 @@ export const CONFIG = {
   MAX_EXTRAP_MS: 110,          // Bounded short extrapolation on packet hiccup
   MAX_EVENT_HISTORY: 256,
 
-  // Arena dimensions (logical world coordinates)
-  WORLD_W: 1280,
-  WORLD_H: 720,
+  // Viewport & Arena dimensions (large skill-based world with smooth camera!)
+  VIEW_W: 1280,
+  VIEW_H: 720,
+  WORLD_W: 2200,
+  WORLD_H: 1240,
 
-  // Player physics
+  // Player physics & parkour
   PLAYER_RADIUS: 18,
   GRAVITY: 1580,
-  MOVE_ACCEL: 3200,
-  AIR_ACCEL: 2100,
-  MAX_RUN_SPEED: 380,
+  MOVE_ACCEL: 3400,
+  AIR_ACCEL: 2300,
+  MAX_RUN_SPEED: 410,
   GROUND_FRICTION: 12,
-  AIR_DRAG: 1.8,
-  JUMP_VEL: -610,
-  COYOTE_TICKS: 6,
-  JUMP_BUFFER_TICKS: 6,
-  FAST_FALL_ACCEL: 900,
-  DASH_SPEED: 860,
+  AIR_DRAG: 1.6,
+  JUMP_VEL: -635,
+  DOUBLE_JUMP_VEL: -595,
+  MAX_AIR_JUMPS: 1,
+  COYOTE_TICKS: 7,
+  JUMP_BUFFER_TICKS: 7,
+  WALL_SLIDE_MAX_VY: 205,
+  WALL_JUMP_VX: 530,
+  WALL_JUMP_VY: -655,
+  WALL_COYOTE_TICKS: 9,
+  FAST_FALL_ACCEL: 950,
+  DASH_SPEED: 900,
   DASH_DURATION_TICKS: 9,
-  DASH_COOLDOWN_TICKS: 54,
-  SHOVE_COOLDOWN_TICKS: 28,
+  DASH_COOLDOWN_TICKS: 50,
+  SHOVE_COOLDOWN_TICKS: 26,
   SHOVE_RANGE: 68,
-  SHOVE_FORCE: 740,
-  MAX_SPEED: 1650,
+  SHOVE_FORCE: 760,
+  MAX_SPEED: 1680,
 
   // Bomb mechanics
-  BOMB_BASE_FUSE_TICKS: 60 * 11,      // 11 seconds initial fuse
-  BOMB_MIN_FUSE_TICKS: 60 * 6,        // Faster fuses in later rounds
-  BOMB_IMMUNITY_TICKS: 26,            // ~0.43s immunity after transfer
+  BOMB_BASE_FUSE_TICKS: 60 * 13,      // 13s on bigger arena
+  BOMB_MIN_FUSE_TICKS: 60 * 7,        // Faster fuses in later rounds
+  BOMB_IMMUNITY_TICKS: 36,            // 0.6s getaway window after transfer
   BOMB_RESPAWN_DELAY_TICKS: 60 * 2,   // 2s suspense before next bomb
-  BOMB_BLAST_RADIUS: 190,
-  BOMB_BLAST_FORCE: 980,
-  BOMB_HOLDER_SPEED_MULT: 1.12,       // Bomb holder runs slightly faster!
+  BOMB_BLAST_RADIUS: 205,
+  BOMB_BLAST_FORCE: 1020,
+  BOMB_HOLDER_SPEED_MULT: 1.14,       // Bomb holder runs slightly faster!
 
   // Limits for low-end / lab PC performance
-  MAX_PROJECTILES: 72,
-  MAX_DROPPED_WEAPONS: 10,
+  MAX_PROJECTILES: 76,
+  MAX_DROPPED_WEAPONS: 12,
   MAX_PARTICLES: 180,
   LOW_FX_MAX_PARTICLES: 40,
 
   // Events & arena shrink
   EVENT_INTERVAL_TICKS: 60 * 16,
   EVENT_DURATION_TICKS: 60 * 10,
-  SHRINK_START_TICKS: 60 * 18,
-  SHRINK_MAX_INSET: 240,
+  SHRINK_START_TICKS: 60 * 20,
+  SHRINK_MAX_INSET: 560,
 
   // Vibrant player colors (up to 12 players)
   PLAYER_COLORS: [

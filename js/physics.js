@@ -73,9 +73,11 @@ export function createMatchState({ matchId = 1, mapId = 'factory', players = [] 
     p.survivedTicks = 0;
   });
 
-  // Spawn 2 starter weapons immediately for instant chaos
+  // Spawn 4 starter weapons spread across the larger arena
   spawnWeaponOnPad(state, map, 0);
   spawnWeaponOnPad(state, map, 1);
+  spawnWeaponOnPad(state, map, 2);
+  spawnWeaponOnPad(state, map, 5);
 
   // Assign initial bomb if >= 2 alive players
   const alive = players.filter((p) => p.alive);
@@ -149,6 +151,7 @@ export function stepSinglePlayerPhysics(p, input, map, eventState, isBombHolder 
   // Decrement timers
   if (p.coyoteTicks > 0) p.coyoteTicks--;
   if (p.jumpBufferTicks > 0) p.jumpBufferTicks--;
+  if (p.wallCoyoteTicks > 0) p.wallCoyoteTicks--;
   if (p.dashCooldown > 0) p.dashCooldown--;
   if (p.shoveCooldown > 0) p.shoveCooldown--;
   if (p.shoveFlashTicks > 0) p.shoveFlashTicks--;
@@ -215,19 +218,41 @@ export function stepSinglePlayerPhysics(p, input, map, eventState, isBombHolder 
       if (Math.abs(p.vx) < 4) p.vx = 0;
     }
 
-    // Gravity + fast fall
+    // Gravity + wall slide + fast fall
     p.vy += gravity * dt;
-    if (input.down && !p.onGround && p.vy > 0) {
+    if (!p.onGround && p.wallDir !== 0 && p.vy > CONFIG.WALL_SLIDE_MAX_VY && !input.down) {
+      // Smooth wall slide!
+      p.vy = CONFIG.WALL_SLIDE_MAX_VY;
+    } else if (input.down && !p.onGround && p.vy > 0) {
       p.vy += CONFIG.FAST_FALL_ACCEL * dt;
     }
   }
 
-  // Execute buffered jump if on ground or within coyote window
-  if (p.jumpBufferTicks > 0 && (p.onGround || p.coyoteTicks > 0)) {
-    p.vy = CONFIG.JUMP_VEL;
-    p.onGround = false;
-    p.coyoteTicks = 0;
-    p.jumpBufferTicks = 0;
+  // Execute buffered jump: Ground Jump -> Wall Jump -> Double Jump!
+  if (p.jumpBufferTicks > 0) {
+    if (p.onGround || p.coyoteTicks > 0) {
+      p.vy = CONFIG.JUMP_VEL;
+      p.onGround = false;
+      p.coyoteTicks = 0;
+      p.jumpBufferTicks = 0;
+    } else if (p.wallDir !== 0 || p.wallCoyoteTicks > 0) {
+      // Crisp Wall Jump away from the wall!
+      const wDir = p.wallDir !== 0 ? p.wallDir : p.lastWallDir;
+      p.vx = -wDir * CONFIG.WALL_JUMP_VX;
+      p.vy = CONFIG.WALL_JUMP_VY;
+      p.facing = -wDir || p.facing;
+      p.wallDir = 0;
+      p.wallCoyoteTicks = 0;
+      p.jumpBufferTicks = 0;
+      p.airJumpsLeft = CONFIG.MAX_AIR_JUMPS; // Wall jump refreshes double jump!
+      if (onAction) onAction('wall_jump', p);
+    } else if ((p.airJumpsLeft || 0) > 0) {
+      // Air Double Jump!
+      p.vy = CONFIG.DOUBLE_JUMP_VEL;
+      p.airJumpsLeft -= 1;
+      p.jumpBufferTicks = 0;
+      if (onAction) onAction('double_jump', p);
+    }
   }
 
   clampSpeed(p);
@@ -239,6 +264,7 @@ export function stepSinglePlayerPhysics(p, input, map, eventState, isBombHolder 
   // Resolve solid & one-way platform collisions
   const wasOnGround = p.onGround;
   p.onGround = false;
+  p.wallDir = 0;
 
   for (let i = 0; i < map.solids.length; i++) {
     const s = map.solids[i];
@@ -254,7 +280,7 @@ export function stepSinglePlayerPhysics(p, input, map, eventState, isBombHolder 
       continue;
     }
 
-    // AABB vs Circle (approximated as box for crisp platforming)
+    // AABB vs Circle
     const closestX = clamp(p.x, s.x, s.x + s.w);
     const closestY = clamp(p.y, s.y, s.y + s.h);
     const dx = p.x - closestX;
@@ -262,7 +288,6 @@ export function stepSinglePlayerPhysics(p, input, map, eventState, isBombHolder 
     const distSq = dx * dx + dy * dy;
 
     if (distSq < r * r) {
-      // Determine overlap on each axis
       const overlapLeft = p.x + r - s.x;
       const overlapRight = s.x + s.w - (p.x - r);
       const overlapTop = p.y + r - s.y;
@@ -278,16 +303,50 @@ export function stepSinglePlayerPhysics(p, input, map, eventState, isBombHolder 
         p.vy = 0;
       } else if (minOverlap === overlapLeft) {
         p.x = s.x - r;
-        p.vx = Math.min(0, -p.vx * 0.35);
+        p.vx = Math.min(0, -p.vx * 0.2);
+        if (!p.onGround) {
+          p.wallDir = 1; // Wall is to our right
+          p.lastWallDir = 1;
+          p.wallCoyoteTicks = CONFIG.WALL_COYOTE_TICKS;
+        }
       } else {
         p.x = s.x + s.w + r;
-        p.vx = Math.max(0, -p.vx * 0.35);
+        p.vx = Math.max(0, -p.vx * 0.2);
+        if (!p.onGround) {
+          p.wallDir = -1; // Wall is to our left
+          p.lastWallDir = -1;
+          p.wallCoyoteTicks = CONFIG.WALL_COYOTE_TICKS;
+        }
+      }
+    }
+  }
+
+  // Also detect wall-adjacency within 4px so holding toward or slightly off a wall allows reliable wall-jump!
+  if (!p.onGround && p.wallDir === 0) {
+    for (let i = 0; i < map.solids.length; i++) {
+      const s = map.solids[i];
+      if (s.oneWay || s.h < 40) continue;
+      if (p.y + r * 0.6 > s.y && p.y - r * 0.6 < s.y + s.h) {
+        if (Math.abs((p.x + r) - s.x) <= 4) {
+          p.wallDir = 1;
+          p.lastWallDir = 1;
+          p.wallCoyoteTicks = CONFIG.WALL_COYOTE_TICKS;
+          break;
+        }
+        if (Math.abs((p.x - r) - (s.x + s.w)) <= 4) {
+          p.wallDir = -1;
+          p.lastWallDir = -1;
+          p.wallCoyoteTicks = CONFIG.WALL_COYOTE_TICKS;
+          break;
+        }
       }
     }
   }
 
   if (p.onGround) {
     p.coyoteTicks = CONFIG.COYOTE_TICKS;
+    p.airJumpsLeft = CONFIG.MAX_AIR_JUMPS;
+    p.wallDir = 0;
   } else if (wasOnGround && p.vy >= 0) {
     p.coyoteTicks = CONFIG.COYOTE_TICKS;
   }
@@ -306,7 +365,25 @@ export function stepSinglePlayerPhysics(p, input, map, eventState, isBombHolder 
         p.vy = jp.vy;
         p.onGround = false;
         p.coyoteTicks = 0;
+        p.airJumpsLeft = CONFIG.MAX_AIR_JUMPS;
         if (onAction) onAction('jump_pad', p);
+      }
+    }
+  }
+
+  // Horizontal turbo boost pads!
+  if (map.boostPads) {
+    for (let i = 0; i < map.boostPads.length; i++) {
+      const bp = map.boostPads[i];
+      if (
+        p.x + r > bp.x &&
+        p.x - r < bp.x + bp.w &&
+        p.y + r >= bp.y - 2 &&
+        p.y - r <= bp.y + bp.h + 6
+      ) {
+        p.vx = bp.vx;
+        p.vy = Math.min(p.vy, -140);
+        if (onAction && Math.abs(p.vx) > 500) onAction('dash', p);
       }
     }
   }
@@ -460,6 +537,8 @@ export function stepMatchSimulation(state, nowMs = Date.now(), rng = Math.random
     stepSinglePlayerPhysics(p, p.input, map, state.events, isHolder, (act, pl) => {
       if (act === 'dash') emitAvEvent(state, 'dash', { x: Math.round(pl.x), y: Math.round(pl.y), p: pl.id });
       if (act === 'jump_pad') emitAvEvent(state, 'jump_pad', { x: Math.round(pl.x), y: Math.round(pl.y), p: pl.id });
+      if (act === 'wall_jump') emitAvEvent(state, 'wall_jump', { x: Math.round(pl.x), y: Math.round(pl.y), p: pl.id });
+      if (act === 'double_jump') emitAvEvent(state, 'double_jump', { x: Math.round(pl.x), y: Math.round(pl.y), p: pl.id });
     });
 
     // Handle punctual combat actions (shove, pickup, throw, fire)
@@ -695,6 +774,14 @@ function tryBombTransfer(state, fromPlayer, toPlayer) {
   if (!fromPlayer || !toPlayer || !fromPlayer.alive || !toPlayer.alive) return false;
   const xfer = transferBomb(state.bomb, fromPlayer, toPlayer, state.simTick);
   if (!xfer) return false;
+
+  // Give the passer a clean getaway boost away from the new holder so transfers reward skill, not mosh-pits!
+  const dx = fromPlayer.x - toPlayer.x;
+  const dy = fromPlayer.y - toPlayer.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  fromPlayer.vx = (dx / dist) * 440;
+  fromPlayer.vy = Math.min(fromPlayer.vy, -240);
+  clampSpeed(fromPlayer);
 
   emitAvEvent(state, 'bomb_transfer', {
     from: fromPlayer.id,

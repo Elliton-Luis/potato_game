@@ -787,11 +787,12 @@ function gameLoop(nowPerf) {
     dom.hudAlive.textContent = `Vivos: ${aliveCount}/${(renderState.players || []).length}`;
     const localP = (renderState.players || []).find((p) => p.id === app.localPlayerId);
     updateBombTickAudio(renderState, nowMs);
-    renderer.render(renderState, dt, {
+    const cam = renderer.render(renderState, dt, {
       localPlayerId: app.localPlayerId,
       localAlive: Boolean(localP && localP.alive),
       mouseWorld: { x: input.mouseWorldX, y: input.mouseWorldY },
     });
+    if (cam) input.setCamera(cam.x, cam.y);
   }
 }
 
