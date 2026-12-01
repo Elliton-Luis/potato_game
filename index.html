@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HOT POTATO — Arena P2P</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- HOME SCREEN -->
+    <section id="screen-home" class="screen active">
+      <div class="card home-card">
+        <div class="logo-wrap">
+          <div class="bomb-badge">💣</div>
+          <div>
+            <h1>HOT POTATO</h1>
+            <p class="subtitle">Multiplayer P2P Caótico no Navegador</p>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="input-nick">Seu apelido</label>
+          <input id="input-nick" type="text" maxlength="14" placeholder="Ex: BatataQuente" autocomplete="off" />
+        </div>
+
+        <div class="home-actions">
+          <button id="btn-create-room" class="btn btn-primary btn-lg">Criar Sala Online</button>
+
+          <div class="join-row">
+            <input id="input-room-code" type="text" maxlength="8" placeholder="CÓDIGO (EX: ABCD)" autocomplete="off" />
+            <button id="btn-join-room" class="btn btn-accent">Entrar</button>
+          </div>
+
+          <div class="secondary-row">
+            <button id="btn-offline" class="btn btn-ghost">Treinar Offline (Bots)</button>
+            <button id="btn-how-to-play" class="btn btn-ghost">Como Jogar</button>
+          </div>
+        </div>
+
+        <p id="home-status" class="status-msg" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- LOBBY SCREEN -->
+    <section id="screen-lobby" class="screen">
+      <div class="card lobby-card">
+        <div class="lobby-header">
+          <div>
+            <span class="pill" id="lobby-role-pill">ANFITRIÃO</span>
+            <h2>Sala <span id="lobby-code" class="code-text">----</span></h2>
+          </div>
+          <div class="lobby-header-actions">
+            <button id="btn-copy-link" class="btn btn-accent">COPIAR LINK</button>
+            <button id="btn-leave-lobby" class="btn btn-danger">Sair</button>
+          </div>
+        </div>
+
+        <div class="lobby-grid">
+          <div class="lobby-panel">
+            <div class="panel-title">
+              <span>Jogadores (<span id="lobby-count">1</span>/<span id="lobby-max-label">8</span>)</span>
+              <div id="host-bot-controls" class="bot-controls hidden">
+                <button id="btn-add-bot" class="btn btn-xs btn-ghost">+ Bot</button>
+                <button id="btn-rem-bot" class="btn btn-xs btn-ghost">- Bot</button>
+              </div>
+            </div>
+            <ul id="lobby-player-list" class="player-list"></ul>
+          </div>
+
+          <div class="lobby-panel">
+            <div class="panel-title">Configurações</div>
+
+            <div id="host-settings" class="settings-list hidden">
+              <label class="setting-row">
+                <span>Arena</span>
+                <select id="select-map">
+                  <option value="factory">Fábrica Ácida</option>
+                  <option value="cauldron">Caldeirão Caótico</option>
+                </select>
+              </label>
+
+              <label class="setting-row">
+                <span>Máx. jogadores</span>
+                <select id="select-max-players">
+                  <option value="4">4 jogadores</option>
+                  <option value="8" selected>8 jogadores (Padrão)</option>
+                  <option value="12">12 jogadores (Experimental)</option>
+                </select>
+              </label>
+
+              <label class="setting-row">
+                <span>Taxa de snapshots</span>
+                <select id="select-snap-hz">
+                  <option value="30" selected>30 Hz (Recomendado)</option>
+                  <option value="60">60 Hz (Experimental)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="settings-list">
+              <label class="toggle-row">
+                <input type="checkbox" id="chk-reduce-particles" />
+                <span>Reduzir partículas (PC leve)</span>
+              </label>
+              <label class="toggle-row">
+                <input type="checkbox" id="chk-reduce-shake" />
+                <span>Reduzir tremor de câmera</span>
+              </label>
+              <label class="toggle-row">
+                <input type="checkbox" id="chk-mute" />
+                <span>Silenciar áudio</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="lobby-footer">
+          <p id="lobby-status" class="status-msg"></p>
+          <button id="btn-start-match" class="btn btn-primary btn-lg hidden">INICIAR PARTIDA</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME SCREEN -->
+    <section id="screen-game" class="screen">
+      <div class="game-shell">
+        <div class="game-topbar">
+          <div class="topbar-left">
+            <span class="pill" id="hud-room-pill">OFFLINE</span>
+            <span class="hud-stat" id="hud-ping">Ping: --</span>
+            <span class="hud-stat" id="hud-alive">Vivos: --</span>
+          </div>
+          <div class="topbar-right">
+            <button id="btn-toggle-fx" class="btn btn-xs btn-ghost" title="Alternar efeitos leves">FX</button>
+            <button id="btn-toggle-mute" class="btn btn-xs btn-ghost" title="Silenciar som">Som</button>
+            <button id="btn-exit-game" class="btn btn-xs btn-danger">Sair</button>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+          <!-- Victory / Result Overlay -->
+          <div id="overlay-result" class="overlay hidden">
+            <div class="card result-card">
+              <div class="result-crown">🏆</div>
+              <h2 id="result-title">VITÓRIA!</h2>
+              <table class="stats-table">
+                <thead>
+                  <tr>
+                    <th>Jogador</th>
+                    <th>Passes</th>
+                    <th>Elims</th>
+                    <th>Tempo</th>
+                  </tr>
+                </thead>
+                <tbody id="result-stats-body"></tbody>
+              </table>
+              <div class="result-actions">
+                <button id="btn-rematch" class="btn btn-primary btn-lg hidden">REVANCHE</button>
+                <button id="btn-back-lobby" class="btn btn-ghost">Voltar ao Lobby</button>
+              </div>
+              <p id="result-wait-msg" class="status-msg hidden">Aguardando o anfitrião iniciar revanche...</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-strip">
+          <span><b>A/D</b> Mover</span>
+          <span><b>W/Espaço</b> Pular</span>
+          <span><b>Shift</b> Dash</span>
+          <span><b>Clique Esq</b> Atirar</span>
+          <span><b>Clique Dir / F</b> Empurrar</span>
+          <span><b>E</b> Pegar</span>
+          <span><b>Q</b> Arremessar</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW TO PLAY MODAL -->
+    <div id="modal-how" class="overlay hidden">
+      <div class="card modal-card">
+        <h2>Como Jogar HOT POTATO</h2>
+        <ul class="how-list">
+          <li><b>Passe a Bomba:</b> Se estiver com a bomba, encoste, dê <b>Dash (Shift)</b> ou <b>Empurre (F / Clique Direito)</b> outro jogador antes que o tempo acabe!</li>
+          <li><b>Armas &amp; Recuo:</b> Pegue <b>Pistola</b>, <b>Escopeta</b> e <b>Lança-Foguetes</b> para empurrar rivais — ou use o recuo para voar pela arena!</li>
+          <li><b>Arremesse Armas (Q):</b> Sem munição ou quer surpreender? Jogue sua arma em alguém!</li>
+          <li><b>Caos Crescente:</b> Eventos aleatórios mudam a gravidade, velocidade e recuo enquanto as paredes ácidas fecham a arena.</li>
+          <li><b>Último sobrevivente vence!</b></li>
+        </ul>
+        <button id="btn-close-how" class="btn btn-primary">Entendi!</button>
+      </div>
+    </div>
+
+    <!-- ROOM CLOSED / ERROR MODAL -->
+    <div id="modal-notice" class="overlay hidden">
+      <div class="card modal-card">
+        <h2 id="notice-title">Aviso</h2>
+        <p id="notice-body" class="notice-text"></p>
+        <div class="result-actions">
+          <button id="btn-notice-menu" class="btn btn-primary">Voltar ao Menu</button>
+          <button id="btn-notice-create" class="btn btn-accent">Criar Nova Sala</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
