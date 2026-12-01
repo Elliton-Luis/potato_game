@@ -431,6 +431,29 @@ export class GameRenderer {
       ctx.fillText(`${remSec.toFixed(1)}s`, bx, by - 16);
     }
 
+    // Local player indicator arrow ("VOCÊ")
+    if (isLocal) {
+      const bob = Math.sin(this.time * 7) * 3;
+      const tipY = (isHolder ? -r - 56 : -r - 12) + bob;
+      ctx.save();
+      ctx.fillStyle = '#a3e635';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, tipY);
+      ctx.lineTo(-9, tipY - 12);
+      ctx.lineTo(-3.5, tipY - 12);
+      ctx.lineTo(-3.5, tipY - 21);
+      ctx.lineTo(3.5, tipY - 21);
+      ctx.lineTo(3.5, tipY - 12);
+      ctx.lineTo(9, tipY - 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Player name tag
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
