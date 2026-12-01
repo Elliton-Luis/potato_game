@@ -127,6 +127,7 @@ export class InputManager {
       down: this.keys.has('KeyS') || this.keys.has('ArrowDown'),
       aimX: dx / len,
       aimY: dy / len,
+      fireHeld: this.mouseDown || this.keys.has('KeyJ'),
       jumpId: this.actionIds.jumpId,
       dashId: this.actionIds.dashId,
       fireId: this.actionIds.fireId,

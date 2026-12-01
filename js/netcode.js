@@ -385,6 +385,7 @@ export class ClientNetcode {
       clean.right !== this.lastSentInput.right ||
       clean.up !== this.lastSentInput.up ||
       clean.down !== this.lastSentInput.down ||
+      clean.fireHeld !== this.lastSentInput.fireHeld ||
       Math.abs(clean.aimX - this.lastSentInput.aimX) > 0.04 ||
       Math.abs(clean.aimY - this.lastSentInput.aimY) > 0.04;
 

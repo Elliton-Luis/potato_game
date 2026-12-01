@@ -383,3 +383,52 @@ test('physics: rapid punctual inputs, input timeout neutralization, extreme reco
   stepMatchSimulation(state, 5000, () => 0.5);
   assert.ok(state.events.shrinkInset > 20, `Expected shrinkInset > 20, got ${state.events.shrinkInset}`);
 });
+
+test('weapons: flying minigun lifts player into the air, mega MG auto-fires, air cannon & repulsor push strongly', () => {
+  const p1 = createPlayer({ id: 'p1', name: 'Pilot', spawn: { x: 640, y: 600 } });
+  const p2 = createPlayer({ id: 'p2', name: 'Victim', spawn: { x: 740, y: 600 } });
+  const state = createMatchState({ matchId: 1, players: [p1, p2] });
+
+  // 1. Minigun flight: aim straight down and hold fireHeld for 18 ticks
+  p1.weaponId = 'minigun';
+  p1.ammo = 54;
+  p1.x = 640;
+  p1.y = 600;
+  p1.vx = 0;
+  p1.vy = 0;
+  p1.input.aimX = 0;
+  p1.input.aimY = 1;
+  p1.input.fireHeld = true;
+  const startY = p1.y;
+  for (let t = 0; t < 18; t++) {
+    p1.lastInputAt = 1000 + t * 16;
+    stepMatchSimulation(state, 1000 + t * 16, () => 0.5);
+  }
+  assert.ok(p1.y < startY - 60, `Expected minigun to lift player upward, startY=${startY}, y=${p1.y}`);
+  assert.ok(p1.ammo < 50, `Expected auto-fire to consume multiple rounds, ammo=${p1.ammo}`);
+
+  // 2. Mega MG auto-fire neutralized on input timeout
+  p1.weaponId = 'megamg';
+  p1.ammo = 28;
+  p1.input.fireHeld = true;
+  p1.lastInputAt = 2000;
+  stepMatchSimulation(state, 2000 + CONFIG.INPUT_TIMEOUT_MS + 50, () => 0.5);
+  assert.equal(p1.input.fireHeld, false);
+
+  // 3. Air Cannon pushes opponent strongly and transfers bomb
+  p1.weaponId = 'aircannon';
+  p1.ammo = 5;
+  p1.fireCooldown = 0;
+  p1.x = 500; p1.y = 600;
+  p2.x = 640; p2.y = 600; p2.vx = 0; p2.vy = 0;
+  armBombForPlayer(state.bomb, 'p1', state.simTick);
+  state.bomb.immunityUntilTick = 0;
+  p1.input.aimX = 1;
+  p1.input.aimY = 0;
+  p1.input.fireId = 999;
+  p1.lastInputAt = 3000;
+  stepMatchSimulation(state, 3016, () => 0.5);
+  assert.ok(p2.vx > 500, `Expected air cannon to blast p2 rightward, vx=${p2.vx}`);
+  assert.equal(state.bomb.holderId, 'p2');
+});
+

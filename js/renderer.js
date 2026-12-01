@@ -11,6 +11,8 @@ export class GameRenderer {
     this.ctx = canvas.getContext('2d');
     this.particles = [];
     this.rings = [];
+    this.cones = [];   // Directional air-cannon blast waves
+    this.flashes = []; // Bright muzzle flashes
     this.banners = []; // { text, color, life, maxLife }
     this.shakeTime = 0;
     this.shakeMag = 0;
@@ -27,6 +29,8 @@ export class GameRenderer {
   reset() {
     this.particles = [];
     this.rings = [];
+    this.cones = [];
+    this.flashes = [];
     this.banners = [];
     this.shakeTime = 0;
     this.shakeMag = 0;
@@ -61,8 +65,18 @@ export class GameRenderer {
   }
 
   spawnRing(x, y, maxR, color, dur = 0.28) {
-    if (this.rings.length > 20) this.rings.shift();
+    if (this.rings.length > 24) this.rings.shift();
     this.rings.push({ x, y, r: 8, maxR, color, life: dur, maxLife: dur });
+  }
+
+  spawnCone(x, y, ang, range, color, dur = 0.22) {
+    if (this.cones.length > 10) this.cones.shift();
+    this.cones.push({ x, y, ang, range, color, life: dur, maxLife: dur });
+  }
+
+  spawnFlash(x, y, ang, color, size = 18, dur = 0.06) {
+    if (this.flashes.length > 18) this.flashes.shift();
+    this.flashes.push({ x, y, ang, color, size, life: dur, maxLife: dur });
   }
 
   addBanner(text, color = '#a3e635', dur = 2.4) {
@@ -75,12 +89,48 @@ export class GameRenderer {
     switch (ev.t) {
       case 'shot': {
         const def = getWeaponDef(ev.w);
-        this.spawnParticles(ev.x, ev.y, def ? def.color : '#fff', ev.w === 'shotgun' ? 10 : 5, 220, 3.5);
-        if (ev.w === 'rocket' || ev.w === 'shotgun') this.addShake(4, 0.1);
+        const ang = Math.atan2(ev.ay || 0, ev.ax || 1);
+        const mx = ev.x + Math.cos(ang) * 26;
+        const my = ev.y + Math.sin(ang) * 26;
+        const col = def ? def.color : '#fff';
+
+        if (ev.w === 'aircannon') {
+          this.spawnCone(mx, my, ang, 240, '#2dd4bf', 0.24);
+          this.spawnParticles(mx, my, '#99f6e4', 18, 420, 4.5);
+          this.addShake(8, 0.16);
+        } else if (ev.w === 'minigun') {
+          this.spawnFlash(mx, my, ang, '#fef08a', 20, 0.05);
+          this.spawnParticles(mx, my, '#a3e635', 5, 290, 3);
+          this.addShake(3.2, 0.06);
+        } else if (ev.w === 'megamg') {
+          this.spawnFlash(mx, my, ang, '#fda4af', 24, 0.06);
+          this.spawnParticles(mx, my, '#fb7185', 8, 300, 3.5);
+          this.addShake(4.8, 0.09);
+        } else if (ev.w === 'repulsor') {
+          this.spawnFlash(mx, my, ang, '#d8b4fe', 26, 0.08);
+          this.spawnRing(mx, my, 46, '#c084fc', 0.16);
+          this.addShake(6, 0.12);
+        } else if (ev.w === 'shotgun') {
+          this.spawnFlash(mx, my, ang, '#fef08a', 28, 0.07);
+          this.spawnParticles(mx, my, col, 14, 320, 4);
+          this.addShake(7, 0.14);
+        } else if (ev.w === 'rocket') {
+          this.spawnFlash(mx, my, ang, '#fb923c', 30, 0.09);
+          this.spawnParticles(mx, my, '#fb923c', 12, 260, 4.5);
+          this.addShake(8, 0.16);
+        } else {
+          this.spawnFlash(mx, my, ang, '#bae6fd', 15, 0.05);
+          this.spawnParticles(mx, my, col, 6, 230, 3.5);
+          this.addShake(2.5, 0.06);
+        }
         break;
       }
       case 'impact':
-        this.spawnParticles(ev.x, ev.y, '#fef08a', ev.power > 1 ? 10 : 5, 220, 3);
+        this.spawnParticles(ev.x, ev.y, '#fef08a', ev.power >= 2 ? 14 : 6, ev.power >= 2 ? 320 : 220, ev.power >= 2 ? 4.5 : 3);
+        if (ev.power >= 2) {
+          this.spawnRing(ev.x, ev.y, 48, '#fef08a', 0.16);
+          this.addShake(4.5, 0.09);
+        }
         break;
       case 'dash':
         this.spawnParticles(ev.x, ev.y, '#38bdf8', 7, 180, 3.5);
@@ -101,15 +151,21 @@ export class GameRenderer {
         break;
       case 'explosion':
         if (ev.kind === 'bomb') {
-          this.spawnRing(ev.x, ev.y, ev.radius || 190, '#ef4444', 0.42);
-          this.spawnRing(ev.x, ev.y, (ev.radius || 190) * 0.65, '#facc15', 0.3);
-          this.spawnParticles(ev.x, ev.y, '#ef4444', 28, 480, 6);
-          this.spawnParticles(ev.x, ev.y, '#facc15', 18, 360, 5);
-          this.addShake(15, 0.36);
+          this.spawnRing(ev.x, ev.y, ev.radius || 190, '#ef4444', 0.44);
+          this.spawnRing(ev.x, ev.y, (ev.radius || 190) * 0.65, '#facc15', 0.32);
+          this.spawnParticles(ev.x, ev.y, '#ef4444', 34, 520, 6.5);
+          this.spawnParticles(ev.x, ev.y, '#facc15', 22, 400, 5.5);
+          this.addShake(18, 0.42);
+        } else if (ev.kind === 'repulsor') {
+          this.spawnRing(ev.x, ev.y, ev.radius || 185, '#c084fc', 0.34);
+          this.spawnRing(ev.x, ev.y, (ev.radius || 185) * 0.55, '#f0abfc', 0.22);
+          this.spawnParticles(ev.x, ev.y, '#c084fc', 26, 460, 5);
+          this.addShake(13, 0.26);
         } else {
-          this.spawnRing(ev.x, ev.y, ev.radius || 120, '#f97316', 0.26);
-          this.spawnParticles(ev.x, ev.y, '#fb923c', 18, 340, 4.5);
-          this.addShake(8, 0.18);
+          this.spawnRing(ev.x, ev.y, ev.radius || 140, '#f97316', 0.3);
+          this.spawnRing(ev.x, ev.y, (ev.radius || 140) * 0.55, '#fef08a', 0.2);
+          this.spawnParticles(ev.x, ev.y, '#fb923c', 22, 390, 5);
+          this.addShake(11, 0.22);
         }
         break;
       case 'elimination':
@@ -154,6 +210,14 @@ export class GameRenderer {
       }
       const p = 1 - rg.life / rg.maxLife;
       rg.r = 10 + (rg.maxR - 10) * p;
+    }
+    for (let i = this.cones.length - 1; i >= 0; i--) {
+      this.cones[i].life -= dt;
+      if (this.cones[i].life <= 0) this.cones.splice(i, 1);
+    }
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      this.flashes[i].life -= dt;
+      if (this.flashes[i].life <= 0) this.flashes.splice(i, 1);
     }
     for (let i = this.banners.length - 1; i >= 0; i--) {
       this.banners[i].life -= dt;
@@ -272,24 +336,67 @@ export class GameRenderer {
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = rg.color;
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Projectiles
+    // Air-cannon directional blast waves
+    for (const cn of this.cones) {
+      const p = 1 - cn.life / cn.maxLife;
+      const alpha = Math.max(0, cn.life / cn.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.strokeStyle = cn.color;
+      ctx.lineWidth = 6 * (1 - p * 0.5);
+      for (let k = 0; k < 3; k++) {
+        const rad = Math.max(16, cn.range * (0.25 + p * 0.85 - k * 0.18));
+        ctx.beginPath();
+        ctx.arc(cn.x, cn.y, rad, cn.ang - 0.52, cn.ang + 0.52);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Muzzle flashes
+    for (const fl of this.flashes) {
+      const alpha = Math.max(0, fl.life / fl.maxLife);
+      ctx.save();
+      ctx.translate(fl.x, fl.y);
+      ctx.rotate(fl.ang);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = fl.color;
+      ctx.beginPath();
+      ctx.ellipse(fl.size * 0.4, 0, fl.size * 0.7, fl.size * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Projectiles with velocity streaks
     for (const pr of state.projectiles || []) {
       const def = getWeaponDef(pr.weaponId);
+      const col = def ? def.color : '#fff';
       ctx.save();
-      ctx.fillStyle = def ? def.color : '#fff';
+      // Glowing velocity tail
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = Math.max(2.5, (pr.radius || 5) * 1.15);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pr.x, pr.y);
+      ctx.lineTo(pr.x - (pr.vx || 0) * 0.028, pr.y - (pr.vy || 0) * 0.028);
+      ctx.stroke();
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = pr.weaponId === 'minigun' ? '#fef08a' : col;
       ctx.beginPath();
       ctx.arc(pr.x, pr.y, pr.radius || 5, 0, Math.PI * 2);
       ctx.fill();
-      if (pr.weaponId === 'rocket') {
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 2;
+      if (pr.weaponId === 'rocket' || pr.weaponId === 'repulsor') {
+        ctx.strokeStyle = pr.weaponId === 'repulsor' ? '#f5d0fe' : '#fef08a';
+        ctx.lineWidth = 2.5;
         ctx.stroke();
       }
       ctx.restore();
@@ -392,16 +499,49 @@ export class GameRenderer {
     ctx.fill();
     ctx.restore();
 
-    // Equipped weapon indicator
+    // Equipped weapon indicator (distinct silhouette per weapon!)
     if (p.weaponId) {
       const def = getWeaponDef(p.weaponId);
       const ang = Math.atan2(p.aimY || 0, p.aimX || p.facing);
       ctx.save();
       ctx.rotate(ang);
       ctx.fillStyle = def ? def.color : '#fff';
-      const len = p.weaponId === 'rocket' ? 24 : p.weaponId === 'shotgun' ? 20 : 15;
-      const thick = p.weaponId === 'rocket' ? 8 : 5;
-      ctx.fillRect(r - 4, -thick / 2, len, thick);
+      if (p.weaponId === 'minigun') {
+        // Multi-barrel rotary flying minigun
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(r - 4, -7, 14, 14);
+        ctx.fillStyle = '#a3e635';
+        const spin = Math.sin(this.time * 32) * 1.5;
+        ctx.fillRect(r + 8, -6 + spin * 0.4, 20, 3);
+        ctx.fillRect(r + 8, -1.5, 22, 3);
+        ctx.fillRect(r + 8, 3 - spin * 0.4, 20, 3);
+      } else if (p.weaponId === 'megamg') {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(r - 4, -6, 16, 12);
+        ctx.fillStyle = '#fb7185';
+        ctx.fillRect(r + 8, -3.5, 18, 7);
+      } else if (p.weaponId === 'aircannon') {
+        // Flared compressed-air funnel
+        ctx.fillStyle = '#2dd4bf';
+        ctx.beginPath();
+        ctx.moveTo(r - 3, -4);
+        ctx.lineTo(r + 20, -10);
+        ctx.lineTo(r + 20, 10);
+        ctx.lineTo(r - 3, 4);
+        ctx.closePath();
+        ctx.fill();
+      } else if (p.weaponId === 'repulsor') {
+        ctx.fillStyle = '#4c1d95';
+        ctx.fillRect(r - 3, -5, 18, 10);
+        ctx.fillStyle = '#e879f9';
+        ctx.beginPath();
+        ctx.arc(r + 18, 0, 6, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const len = p.weaponId === 'rocket' ? 25 : p.weaponId === 'shotgun' ? 21 : 15;
+        const thick = p.weaponId === 'rocket' ? 9 : p.weaponId === 'shotgun' ? 6 : 5;
+        ctx.fillRect(r - 4, -thick / 2, len, thick);
+      }
       ctx.restore();
     }
 
@@ -469,9 +609,26 @@ export class GameRenderer {
 
   _drawHud(ctx, state, remSec, urgency, options) {
     const W = CONFIG.WORLD_W;
+    const H = CONFIG.WORLD_H;
+
+    // Pulsing danger border vignette when local player holds the bomb and fuse is low!
+    const bomb = state.bomb;
+    if (
+      !this.reduceShake &&
+      bomb &&
+      bomb.state === 'armed' &&
+      bomb.holderId === options.localPlayerId &&
+      remSec < 4
+    ) {
+      const pulse = 0.14 + 0.14 * Math.abs(Math.sin(this.time * (8 + urgency * 14)));
+      ctx.save();
+      ctx.strokeStyle = `rgba(239, 68, 68, ${pulse})`;
+      ctx.lineWidth = 18;
+      ctx.strokeRect(9, 9, W - 18, H - 18);
+      ctx.restore();
+    }
 
     // Top-center Bomb Timer Pill
-    const bomb = state.bomb;
     ctx.save();
     ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
     ctx.strokeStyle = bomb && bomb.state === 'armed' ? (urgency > 0.7 ? '#ef4444' : '#f97316') : '#334155';

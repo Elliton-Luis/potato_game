@@ -397,8 +397,9 @@ function updateBotInput(state, bot) {
     if (dist < 130 && bot.dashCooldown === 0) {
       inp.dashId = state.simTick;
     }
-    if (bot.weaponId && dist < 420 && bot.fireCooldown === 0 && state.simTick % 22 === 0) {
+    if (bot.weaponId && dist < 440 && bot.fireCooldown === 0 && state.simTick % 12 === 0) {
       inp.fireId = state.simTick;
+      inp.fireHeld = true;
     }
   }
 
@@ -452,6 +453,7 @@ export function stepMatchSimulation(state, nowMs = Date.now(), rng = Math.random
       p.input.right = false;
       p.input.up = false;
       p.input.down = false;
+      p.input.fireHeld = false;
     }
 
     const isHolder = state.bomb.state === 'armed' && state.bomb.holderId === p.id;
@@ -578,61 +580,113 @@ function handlePlayerCombatActions(state, p, mods, rng) {
     }
   }
 
-  // Fire weapon
-  if (inp.fireId > 0 && inp.fireId !== p.processedActions.fireId) {
+  // Fire weapon (supports both punctual fireId and continuous fireHeld for auto weapons)
+  const defForFire = p.weaponId ? getWeaponDef(p.weaponId) : null;
+  const newFireTap = inp.fireId > 0 && inp.fireId !== p.processedActions.fireId;
+  if (newFireTap) {
     p.processedActions.fireId = inp.fireId;
-    if (p.weaponId && p.ammo > 0 && p.fireCooldown === 0) {
-      const def = getWeaponDef(p.weaponId);
-      if (def) {
-        p.fireCooldown = def.cooldownTicks;
-        p.ammo -= 1;
+  }
+  const wantAutoFire = Boolean(defForFire && defForFire.auto && inp.fireHeld);
 
-        const baseAngle = Math.atan2(p.aimY, p.aimX);
-        for (let k = 0; k < def.pellets; k++) {
-          const offset =
-            def.pellets === 1
-              ? (rng() - 0.5) * def.spreadRad
-              : ((k / (def.pellets - 1)) - 0.5) * def.spreadRad + (rng() - 0.5) * 0.04;
-          const ang = baseAngle + offset;
-          const vx = Math.cos(ang) * def.projSpeed;
-          const vy = Math.sin(ang) * def.projSpeed;
-          state.projectiles.push(
-            createProjectile({
-              id: state.nextEntityId++,
-              ownerId: p.id,
-              weaponId: def.id,
-              x: p.x + Math.cos(ang) * (CONFIG.PLAYER_RADIUS + 8),
-              y: p.y + Math.sin(ang) * (CONFIG.PLAYER_RADIUS + 8),
-              vx,
-              vy,
-              radius: def.projRadius,
-              lifeTicks: def.projLifeTicks,
-              knockback: def.knockback,
-              blastRadius: def.blastRadius,
-            })
-          );
-        }
+  if ((newFireTap || wantAutoFire) && defForFire && p.ammo > 0 && p.fireCooldown === 0) {
+    const def = defForFire;
+    p.fireCooldown = def.cooldownTicks;
+    p.ammo -= 1;
 
-        // Apply recoil to shooter (amplified by hyper_recoil event!)
-        const recoil = def.recoil * mods.recoilMult;
-        p.vx -= p.aimX * recoil;
-        p.vy -= p.aimY * recoil;
-        clampSpeed(p);
+    if (def.coneRange) {
+      // Instant wide push-wave cone (Canhão de Ar)
+      const aimAng = Math.atan2(p.aimY, p.aimX);
+      let closestHit = null;
+      let closestDist = def.coneRange;
 
-        emitAvEvent(state, 'shot', {
-          x: Math.round(p.x),
-          y: Math.round(p.y),
-          ax: Math.round(p.aimX * 100) / 100,
-          ay: Math.round(p.aimY * 100) / 100,
-          w: def.id,
-          p: p.id,
-        });
-
-        if (p.ammo <= 0) {
-          p.weaponId = null;
-          p.ammo = 0;
+      for (const other of state.players) {
+        if (!other.alive || other.id === p.id) continue;
+        const dx = other.x - p.x;
+        const dy = other.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > def.coneRange + CONFIG.PLAYER_RADIUS) continue;
+        const angDiff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - aimAng), Math.cos(Math.atan2(dy, dx) - aimAng)));
+        if (angDiff <= def.coneHalfAngle || dist < CONFIG.PLAYER_RADIUS * 2.2) {
+          const falloff = 1 - Math.min(0.65, dist / (def.coneRange * 1.35));
+          const nx = dist > 1 ? dx / dist : p.aimX;
+          const ny = dist > 1 ? dy / dist : p.aimY;
+          other.vx += nx * def.knockback * falloff;
+          other.vy += (ny * def.knockback - 240) * falloff;
+          clampSpeed(other);
+          emitAvEvent(state, 'impact', { x: Math.round(other.x), y: Math.round(other.y), power: 3 });
+          if (dist < closestDist) {
+            closestDist = dist;
+            closestHit = other;
+          }
         }
       }
+
+      // Also deflect incoming projectiles inside the air blast!
+      for (const pr of state.projectiles) {
+        const dx = pr.x - p.x;
+        const dy = pr.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= def.coneRange) {
+          const angDiff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - aimAng), Math.cos(Math.atan2(dy, dx) - aimAng)));
+          if (angDiff <= def.coneHalfAngle) {
+            const spd = Math.hypot(pr.vx, pr.vy) || 600;
+            pr.vx = p.aimX * spd * 1.15;
+            pr.vy = p.aimY * spd * 1.15;
+            pr.ownerId = p.id;
+          }
+        }
+      }
+
+      if (closestHit && def.transfersBomb && state.bomb.holderId === p.id) {
+        tryBombTransfer(state, p, closestHit);
+      }
+    } else {
+      const baseAngle = Math.atan2(p.aimY, p.aimX);
+      for (let k = 0; k < def.pellets; k++) {
+        const offset =
+          def.pellets === 1
+            ? (rng() - 0.5) * def.spreadRad
+            : ((k / (def.pellets - 1)) - 0.5) * def.spreadRad + (rng() - 0.5) * 0.05;
+        const ang = baseAngle + offset;
+        const vx = Math.cos(ang) * def.projSpeed;
+        const vy = Math.sin(ang) * def.projSpeed;
+        state.projectiles.push(
+          createProjectile({
+            id: state.nextEntityId++,
+            ownerId: p.id,
+            weaponId: def.id,
+            x: p.x + Math.cos(ang) * (CONFIG.PLAYER_RADIUS + 8),
+            y: p.y + Math.sin(ang) * (CONFIG.PLAYER_RADIUS + 8),
+            vx,
+            vy,
+            radius: def.projRadius,
+            lifeTicks: def.projLifeTicks,
+            knockback: def.knockback,
+            blastRadius: def.blastRadius,
+          })
+        );
+      }
+    }
+
+    // Apply recoil to shooter (amplified by hyper_recoil event — minigun enables full flight!)
+    const recoil = def.recoil * mods.recoilMult;
+    p.vx -= p.aimX * recoil;
+    p.vy -= p.aimY * recoil;
+    if (p.vy < -60) p.onGround = false;
+    clampSpeed(p);
+
+    emitAvEvent(state, 'shot', {
+      x: Math.round(p.x),
+      y: Math.round(p.y),
+      ax: Math.round(p.aimX * 100) / 100,
+      ay: Math.round(p.aimY * 100) / 100,
+      w: def.id,
+      p: p.id,
+    });
+
+    if (p.ammo <= 0) {
+      p.weaponId = null;
+      p.ammo = 0;
     }
   }
 }
@@ -809,7 +863,10 @@ function stepProjectiles(state, map) {
 
     if (hit) {
       if (pr.blastRadius > 0) {
-        // Rocket AoE blast!
+        // Rocket / Repulsor AoE blast!
+        const def = getWeaponDef(pr.weaponId);
+        let closestBlastVictim = null;
+        let closestBlastDist = pr.blastRadius;
         for (const p of state.players) {
           if (!p.alive) continue;
           const dx = p.x - pr.x;
@@ -819,13 +876,26 @@ function stepProjectiles(state, map) {
             const falloff = 1 - dist / pr.blastRadius;
             const nx = dist > 1 ? dx / dist : 0;
             const ny = dist > 1 ? dy / dist : -1;
-            const mult = p.id === pr.ownerId ? 0.8 : 1.0; // Rocket jumping!
+            const mult = p.id === pr.ownerId ? 0.85 : 1.05;
             p.vx += nx * pr.knockback * falloff * mult;
-            p.vy += (ny * pr.knockback - 220) * falloff * mult;
+            p.vy += (ny * pr.knockback - 250) * falloff * mult;
             clampSpeed(p);
+            if (p.id !== pr.ownerId && dist < closestBlastDist) {
+              closestBlastDist = dist;
+              closestBlastVictim = p;
+            }
           }
         }
-        emitAvEvent(state, 'explosion', { x: Math.round(pr.x), y: Math.round(pr.y), radius: pr.blastRadius, kind: 'rocket' });
+        if (closestBlastVictim && def && def.transfersBomb && state.bomb.holderId === pr.ownerId) {
+          const owner = state.players.find((pl) => pl.id === pr.ownerId);
+          if (owner) tryBombTransfer(state, owner, closestBlastVictim);
+        }
+        emitAvEvent(state, 'explosion', {
+          x: Math.round(pr.x),
+          y: Math.round(pr.y),
+          radius: pr.blastRadius,
+          kind: pr.weaponId === 'repulsor' ? 'repulsor' : 'rocket',
+        });
       } else if (hitPlayer) {
         const spd = Math.hypot(pr.vx, pr.vy) || 1;
         hitPlayer.vx += (pr.vx / spd) * pr.knockback;

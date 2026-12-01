@@ -90,18 +90,31 @@ export class SoundEngine {
     switch (ev.t) {
       case 'shot':
         if (ev.w === 'shotgun') {
-          this._noise(0.18, 1800, 0.45);
-          this._tone('sawtooth', 160, 48, 0.14, 0.32);
+          this._noise(0.22, 2000, 0.55);
+          this._tone('sawtooth', 175, 42, 0.17, 0.38);
         } else if (ev.w === 'rocket') {
-          this._noise(0.24, 900, 0.36);
-          this._tone('sawtooth', 220, 75, 0.22, 0.26);
+          this._noise(0.28, 950, 0.42);
+          this._tone('sawtooth', 240, 68, 0.24, 0.32);
+        } else if (ev.w === 'aircannon') {
+          this._noise(0.24, 3400, 0.52);
+          this._tone('sine', 280, 65, 0.18, 0.36);
+        } else if (ev.w === 'repulsor') {
+          this._tone('sine', 420, 120, 0.2, 0.34);
+          this._tone('triangle', 840, 220, 0.15, 0.22);
+        } else if (ev.w === 'megamg') {
+          this._noise(0.09, 2100, 0.34);
+          this._tone('sawtooth', 240, 75, 0.08, 0.28);
+        } else if (ev.w === 'minigun') {
+          this._noise(0.045, 3200, 0.22);
+          this._tone('square', 460 + Math.random() * 90, 140, 0.045, 0.17);
         } else {
-          this._tone('triangle', 620, 180, 0.075, 0.22);
-          this._noise(0.05, 2400, 0.15);
+          this._tone('triangle', 640, 180, 0.08, 0.24);
+          this._noise(0.055, 2500, 0.18);
         }
         break;
       case 'impact':
-        this._tone('sine', 240, 70, 0.08, 0.18);
+        this._tone('sine', ev.power >= 2 ? 210 : 260, 55, ev.power >= 2 ? 0.12 : 0.08, ev.power >= 2 ? 0.28 : 0.18);
+        if (ev.power >= 2) this._noise(0.08, 1600, 0.22);
         break;
       case 'dash':
         this._noise(0.09, 2600, 0.16);
@@ -122,11 +135,15 @@ export class SoundEngine {
         break;
       case 'explosion':
         if (ev.kind === 'bomb') {
-          this._noise(0.55, 1100, 0.65);
-          this._tone('sawtooth', 130, 28, 0.48, 0.45);
+          this._noise(0.58, 1200, 0.72);
+          this._tone('sawtooth', 140, 26, 0.52, 0.5);
+        } else if (ev.kind === 'repulsor') {
+          this._tone('sine', 340, 45, 0.36, 0.48);
+          this._tone('triangle', 680, 110, 0.26, 0.32);
+          this._noise(0.22, 2400, 0.35);
         } else {
-          this._noise(0.28, 1400, 0.42);
-          this._tone('sawtooth', 160, 40, 0.25, 0.32);
+          this._noise(0.32, 1500, 0.48);
+          this._tone('sawtooth', 170, 38, 0.28, 0.38);
         }
         break;
       case 'elimination':

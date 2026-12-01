@@ -63,9 +63,9 @@ export const CONFIG = {
   DASH_DURATION_TICKS: 9,
   DASH_COOLDOWN_TICKS: 54,
   SHOVE_COOLDOWN_TICKS: 28,
-  SHOVE_RANGE: 64,
-  SHOVE_FORCE: 640,
-  MAX_SPEED: 1450,
+  SHOVE_RANGE: 68,
+  SHOVE_FORCE: 740,
+  MAX_SPEED: 1650,
 
   // Bomb mechanics
   BOMB_BASE_FUSE_TICKS: 60 * 11,      // 11 seconds initial fuse
@@ -77,10 +77,10 @@ export const CONFIG = {
   BOMB_HOLDER_SPEED_MULT: 1.12,       // Bomb holder runs slightly faster!
 
   // Limits for low-end / lab PC performance
-  MAX_PROJECTILES: 48,
-  MAX_DROPPED_WEAPONS: 8,
-  MAX_PARTICLES: 140,
-  LOW_FX_MAX_PARTICLES: 36,
+  MAX_PROJECTILES: 72,
+  MAX_DROPPED_WEAPONS: 10,
+  MAX_PARTICLES: 180,
+  LOW_FX_MAX_PARTICLES: 40,
 
   // Events & arena shrink
   EVENT_INTERVAL_TICKS: 60 * 16,
