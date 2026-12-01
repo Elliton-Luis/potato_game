@@ -1,4 +1,4 @@
-// HOT POTATO — Lightweight Acid Arcade Canvas 2D Renderer
+// HOT POTATO — Clean, Vibrant, Lightweight Canvas 2D Renderer
 import { CONFIG } from './config.js';
 import { getMap, getPlayableBounds } from './maps.js';
 import { getWeaponDef } from './weapons.js';
@@ -14,6 +14,13 @@ export class GameRenderer {
     this.cones = [];   // Directional air-cannon blast waves
     this.flashes = []; // Bright muzzle flashes
     this.banners = []; // { text, color, life, maxLife }
+    this.ambient = Array.from({ length: 18 }, () => ({
+      x: Math.random() * CONFIG.WORLD_W,
+      y: Math.random() * CONFIG.WORLD_H,
+      r: 1.5 + Math.random() * 2.5,
+      vy: -10 - Math.random() * 18,
+      alpha: 0.08 + Math.random() * 0.16,
+    }));
     this.shakeTime = 0;
     this.shakeMag = 0;
     this.reduceParticles = false;
@@ -133,21 +140,23 @@ export class GameRenderer {
         }
         break;
       case 'dash':
-        this.spawnParticles(ev.x, ev.y, '#38bdf8', 7, 180, 3.5);
+        this.spawnParticles(ev.x, ev.y, '#38bdf8', 8, 200, 3.5);
+        this.spawnRing(ev.x, ev.y, 34, '#38bdf8', 0.16);
         break;
       case 'shove':
         this.spawnRing(ev.x, ev.y, CONFIG.SHOVE_RANGE + 8, '#e2e8f0', 0.18);
         break;
       case 'jump_pad':
-        this.spawnParticles(ev.x, ev.y, '#a3e635', 10, 260, 4);
+        this.spawnParticles(ev.x, ev.y, '#a3e635', 12, 280, 4);
+        this.spawnRing(ev.x, ev.y, 42, '#a3e635', 0.2);
         break;
       case 'pickup':
-        this.spawnRing(ev.x, ev.y, 38, '#facc15', 0.2);
+        this.spawnRing(ev.x, ev.y, 40, '#facc15', 0.2);
         break;
       case 'bomb_transfer':
-        this.spawnRing(ev.x, ev.y, 75, '#f97316', 0.28);
-        this.spawnParticles(ev.x, ev.y, '#fb923c', 16, 320, 4.5);
-        this.addShake(5, 0.12);
+        this.spawnRing(ev.x, ev.y, 82, '#f97316', 0.3);
+        this.spawnParticles(ev.x, ev.y, '#fb923c', 18, 340, 4.5);
+        this.addShake(6, 0.14);
         break;
       case 'explosion':
         if (ev.kind === 'bomb') {
@@ -235,26 +244,51 @@ export class GameRenderer {
       this.shakeMag *= 0.9;
     }
 
-    // Background gradient + subtle acid grid
+    // Layered atmospheric background
     const grad = ctx.createLinearGradient(0, 0, 0, H);
     grad.addColorStop(0, map.bgTop);
     grad.addColorStop(1, map.bgBottom);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+    // Soft center radial spotlight
+    const spot = ctx.createRadialGradient(W * 0.5, H * 0.45, 40, W * 0.5, H * 0.5, W * 0.58);
+    spot.addColorStop(0, map.id === 'cauldron' ? 'rgba(251, 146, 60, 0.11)' : 'rgba(163, 230, 53, 0.08)');
+    spot.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle crisp architectural grid
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
     ctx.lineWidth = 1;
-    for (let x = 60; x < W; x += 64) {
+    for (let x = 64; x < W; x += 64) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, H);
       ctx.stroke();
     }
-    for (let y = 60; y < H; y += 64) {
+    for (let y = 64; y < H; y += 64) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
+    }
+
+    // Gentle floating ambient motes (skipped in low-FX mode)
+    if (!this.reduceParticles) {
+      ctx.fillStyle = map.accent;
+      for (const m of this.ambient) {
+        m.y += m.vy * dt;
+        if (m.y < 30) {
+          m.y = H - 40;
+          m.x = 70 + Math.random() * (W - 140);
+        }
+        ctx.globalAlpha = m.alpha;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
 
     if (!state) {
@@ -262,68 +296,118 @@ export class GameRenderer {
       return;
     }
 
-    // Shrinking acid walls
+    // Shrinking acid danger zones with diagonal caution stripes
     const shrinkInset = state.events ? state.events.shrinkInset || 0 : 0;
     const bounds = getPlayableBounds(shrinkInset);
     if (shrinkInset > 1) {
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
-      ctx.fillRect(60, 50, bounds.left - 60, 600);
-      ctx.fillRect(bounds.right, 50, (W - 60) - bounds.right, 600);
-
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(bounds.left, 50);
-      ctx.lineTo(bounds.left, 650);
-      ctx.moveTo(bounds.right, 50);
-      ctx.lineTo(bounds.right, 650);
-      ctx.stroke();
+      this._drawHazardWall(ctx, 60, 50, bounds.left - 60, 600, true);
+      this._drawHazardWall(ctx, bounds.right, 50, (W - 60) - bounds.right, 600, false);
     }
 
-    // Map solids & platforms
+    // Map solids & platforms (clean layered look)
     for (const s of map.solids) {
       if (s.oneWay) {
-        ctx.fillStyle = '#243047';
-        ctx.fillRect(s.x, s.y, s.w, s.h);
+        ctx.save();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.roundRect(s.x, s.y, s.w, s.h, 6);
+        ctx.fill();
+        // Glowing neon top strip
         ctx.fillStyle = map.accent;
-        ctx.fillRect(s.x, s.y, s.w, 4);
+        ctx.beginPath();
+        ctx.roundRect(s.x, s.y, s.w, 5, [6, 6, 0, 0]);
+        ctx.fill();
+        // Soft underside shadow line
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.fillRect(s.x + 4, s.y + s.h - 4, s.w - 8, 4);
+        ctx.restore();
       } else {
-        ctx.fillStyle = '#1b2436';
-        ctx.fillRect(s.x, s.y, s.w, s.h);
-        ctx.strokeStyle = '#334155';
+        ctx.save();
+        const blockGrad = ctx.createLinearGradient(s.x, s.y, s.x, s.y + s.h);
+        blockGrad.addColorStop(0, '#253248');
+        blockGrad.addColorStop(1, '#131b2b');
+        ctx.fillStyle = blockGrad;
+        ctx.beginPath();
+        ctx.roundRect(s.x, s.y, s.w, s.h, 6);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
         ctx.lineWidth = 2;
-        ctx.strokeRect(s.x + 1, s.y + 1, s.w - 2, s.h - 2);
+        ctx.stroke();
+        // Crisp top highlight
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(s.x + 4, s.y + 2, s.w - 8, 3);
+        ctx.restore();
       }
     }
 
-    // Jump pads
+    // Subtle weapon spawn pad markers
+    if (map.weaponSpawns) {
+      for (const pad of map.weaponSpawns) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(pad.x, pad.y + 18, 22, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Jump pads with rising chevron arrows
     if (map.jumpPads) {
       const pulse = 0.65 + 0.35 * Math.sin(this.time * 8);
       for (const jp of map.jumpPads) {
-        ctx.fillStyle = '#14532d';
-        ctx.fillRect(jp.x, jp.y, jp.w, jp.h);
+        ctx.save();
+        ctx.fillStyle = '#0f291e';
+        ctx.beginPath();
+        ctx.roundRect(jp.x, jp.y, jp.w, jp.h, 5);
+        ctx.fill();
         ctx.fillStyle = `rgba(163, 230, 53, ${pulse})`;
-        ctx.fillRect(jp.x + 3, jp.y, jp.w - 6, 5);
+        ctx.beginPath();
+        ctx.roundRect(jp.x + 3, jp.y, jp.w - 6, 5, 3);
+        ctx.fill();
+
+        // Animated rising chevron above pad
+        const lift = (this.time * 28) % 16;
+        const cx = jp.x + jp.w / 2;
+        const cy = jp.y - 4 - lift;
+        ctx.strokeStyle = `rgba(163, 230, 53, ${Math.max(0, 0.75 - lift / 20)})`;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - 8, cy + 4);
+        ctx.lineTo(cx, cy - 2);
+        ctx.lineTo(cx + 8, cy + 4);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
-    // Dropped weapons
+    // Dropped weapons (clean glowing badges)
     for (const dw of state.droppedWeapons || []) {
       const def = getWeaponDef(dw.weaponId);
       if (!def) continue;
-      const bob = dw.thrown ? 0 : Math.sin(this.time * 5 + dw.id) * 3;
+      const bob = dw.thrown ? 0 : Math.sin(this.time * 5 + dw.id) * 3.5;
       ctx.save();
       ctx.translate(dw.x, dw.y + bob);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.strokeStyle = def.color;
-      ctx.lineWidth = 2;
+
+      // Soft colored halo
+      ctx.fillStyle = def.color;
+      ctx.globalAlpha = 0.16;
       ctx.beginPath();
-      ctx.roundRect(-22, -12, 44, 24, 6);
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = def.color;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-24, -13, 48, 26, 8);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = def.color;
-      ctx.font = 'bold 11px monospace';
+      ctx.font = '900 11px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(def.short, 0, 1);
@@ -379,7 +463,6 @@ export class GameRenderer {
       const def = getWeaponDef(pr.weaponId);
       const col = def ? def.color : '#fff';
       ctx.save();
-      // Glowing velocity tail
       ctx.strokeStyle = col;
       ctx.globalAlpha = 0.55;
       ctx.lineWidth = Math.max(2.5, (pr.radius || 5) * 1.15);
@@ -414,32 +497,38 @@ export class GameRenderer {
       this._drawPlayer(ctx, p, isLocal, isHolder, remSec, urgency);
     }
 
-    // Particles
+    // Particles (rounded sparks)
     for (const pt of this.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
       ctx.fillStyle = pt.color;
-      ctx.fillRect(pt.x - pt.size * 0.5, pt.y - pt.size * 0.5, pt.size, pt.size);
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size * 0.55, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
-    // Crosshair for local player
+    // Crisp Crosshair for local player
     if (options.mouseWorld && options.localAlive) {
       const { x, y } = options.mouseWorld;
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.strokeStyle = 'rgba(163, 230, 53, 0.85)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(x, y, 8, 0, Math.PI * 2);
-      ctx.moveTo(x - 13, y);
+      ctx.moveTo(x - 14, y);
       ctx.lineTo(x - 5, y);
       ctx.moveTo(x + 5, y);
-      ctx.lineTo(x + 13, y);
-      ctx.moveTo(x, y - 13);
+      ctx.lineTo(x + 14, y);
+      ctx.moveTo(x, y - 14);
       ctx.lineTo(x, y - 5);
       ctx.moveTo(x, y + 5);
-      ctx.lineTo(x, y + 13);
+      ctx.lineTo(x, y + 14);
       ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(x, y, 2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -447,6 +536,40 @@ export class GameRenderer {
 
     // Screen-space HUD overlays (unaffected by shake)
     this._drawHud(ctx, state, remSec, urgency, options);
+  }
+
+  _drawHazardWall(ctx, x, y, w, h, isLeft) {
+    if (w <= 0) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
+    ctx.fillRect(x, y, w, h);
+
+    // Subtle animated diagonal hazard stripes
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.24)';
+    ctx.lineWidth = 10;
+    const offset = (this.time * 36) % 32;
+    for (let sy = y - w - 32 + offset; sy < y + h + 32; sy += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x - 10, sy);
+      ctx.lineTo(x + w + 10, sy + w + 20);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Glowing laser edge
+    const edgeX = isLeft ? x + w : x;
+    ctx.save();
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(edgeX, y);
+    ctx.lineTo(edgeX, y + h);
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawPlayer(ctx, p, isLocal, isHolder, remSec, urgency) {
@@ -458,11 +581,16 @@ export class GameRenderer {
     if (isHolder) {
       const pulse = 1 + Math.sin(this.time * (10 + urgency * 22)) * 0.14;
       ctx.save();
+      ctx.fillStyle = urgency > 0.7 ? 'rgba(239, 68, 68, 0.14)' : 'rgba(249, 115, 22, 0.12)';
+      ctx.beginPath();
+      ctx.arc(0, 0, (r + 16) * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.strokeStyle = urgency > 0.7 ? '#ef4444' : '#f97316';
       ctx.lineWidth = 3;
-      ctx.globalAlpha = 0.75;
+      ctx.globalAlpha = 0.85;
       ctx.beginPath();
-      ctx.arc(0, 0, (r + 12) * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, (r + 11) * pulse, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -471,7 +599,7 @@ export class GameRenderer {
     if (p.dashTicks > 0) {
       ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
       ctx.beginPath();
-      ctx.arc(-p.vx * 0.02, -p.vy * 0.02, r * 1.15, 0, Math.PI * 2);
+      ctx.arc(-p.vx * 0.022, -p.vy * 0.022, r * 1.12, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -481,6 +609,8 @@ export class GameRenderer {
 
     ctx.save();
     ctx.scale(stretchX, stretchY);
+
+    // Character body with subtle dimensional specular highlight
     ctx.fillStyle = p.disconnected ? '#64748b' : p.color;
     ctx.strokeStyle = isLocal ? '#ffffff' : '#0f172a';
     ctx.lineWidth = isLocal ? 3 : 2.5;
@@ -489,17 +619,44 @@ export class GameRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Expressive eyes looking along aim vector
+    // Soft top-left glossy shine
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.28, -r * 0.34, r * 0.36, r * 0.2, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expressive eyes (white sclera + pupils looking toward aim)
     const eyeOffX = (p.aimX || p.facing) * 5;
-    const eyeOffY = (p.aimY || 0) * 4 - 2;
+    const eyeOffY = (p.aimY || 0) * 4 - 1.5;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(eyeOffX - 4.5, eyeOffY, 4.1, 0, Math.PI * 2);
+    ctx.arc(eyeOffX + 4.5, eyeOffY, 4.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    const pupX = eyeOffX + (p.aimX || p.facing) * 1.5;
+    const pupY = eyeOffY + (p.aimY || 0) * 1.5;
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
-    ctx.arc(eyeOffX - 4, eyeOffY, 2.8, 0, Math.PI * 2);
-    ctx.arc(eyeOffX + 4, eyeOffY, 2.8, 0, Math.PI * 2);
+    ctx.arc(pupX - 4.5, pupY, 2.2, 0, Math.PI * 2);
+    ctx.arc(pupX + 4.5, pupY, 2.2, 0, Math.PI * 2);
     ctx.fill();
+
+    // Intense brow when holding the bomb!
+    if (isHolder) {
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(eyeOffX - 8, eyeOffY - 5);
+      ctx.lineTo(eyeOffX - 1.5, eyeOffY - 3);
+      ctx.moveTo(eyeOffX + 8, eyeOffY - 5);
+      ctx.lineTo(eyeOffX + 1.5, eyeOffY - 3);
+      ctx.stroke();
+    }
     ctx.restore();
 
-    // Equipped weapon indicator (distinct silhouette per weapon!)
+    // Equipped weapon indicator (distinct silhouette per weapon)
     if (p.weaponId) {
       const def = getWeaponDef(p.weaponId);
       const ang = Math.atan2(p.aimY || 0, p.aimX || p.facing);
@@ -507,9 +664,10 @@ export class GameRenderer {
       ctx.rotate(ang);
       ctx.fillStyle = def ? def.color : '#fff';
       if (p.weaponId === 'minigun') {
-        // Multi-barrel rotary flying minigun
         ctx.fillStyle = '#334155';
-        ctx.fillRect(r - 4, -7, 14, 14);
+        ctx.beginPath();
+        ctx.roundRect(r - 4, -7, 14, 14, 3);
+        ctx.fill();
         ctx.fillStyle = '#a3e635';
         const spin = Math.sin(this.time * 32) * 1.5;
         ctx.fillRect(r + 8, -6 + spin * 0.4, 20, 3);
@@ -517,11 +675,12 @@ export class GameRenderer {
         ctx.fillRect(r + 8, 3 - spin * 0.4, 20, 3);
       } else if (p.weaponId === 'megamg') {
         ctx.fillStyle = '#1e293b';
-        ctx.fillRect(r - 4, -6, 16, 12);
+        ctx.beginPath();
+        ctx.roundRect(r - 4, -6, 16, 12, 3);
+        ctx.fill();
         ctx.fillStyle = '#fb7185';
         ctx.fillRect(r + 8, -3.5, 18, 7);
       } else if (p.weaponId === 'aircannon') {
-        // Flared compressed-air funnel
         ctx.fillStyle = '#2dd4bf';
         ctx.beginPath();
         ctx.moveTo(r - 3, -4);
@@ -532,7 +691,9 @@ export class GameRenderer {
         ctx.fill();
       } else if (p.weaponId === 'repulsor') {
         ctx.fillStyle = '#4c1d95';
-        ctx.fillRect(r - 3, -5, 18, 10);
+        ctx.beginPath();
+        ctx.roundRect(r - 3, -5, 18, 10, 3);
+        ctx.fill();
         ctx.fillStyle = '#e879f9';
         ctx.beginPath();
         ctx.arc(r + 18, 0, 6, 0, Math.PI * 2);
@@ -540,7 +701,9 @@ export class GameRenderer {
       } else {
         const len = p.weaponId === 'rocket' ? 25 : p.weaponId === 'shotgun' ? 21 : 15;
         const thick = p.weaponId === 'rocket' ? 9 : p.weaponId === 'shotgun' ? 6 : 5;
-        ctx.fillRect(r - 4, -thick / 2, len, thick);
+        ctx.beginPath();
+        ctx.roundRect(r - 4, -thick / 2, len, thick, 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -550,31 +713,46 @@ export class GameRenderer {
       const bounce = Math.sin(this.time * (14 + urgency * 18)) * 3;
       const bx = 0;
       const by = -r - 22 + bounce;
+
+      // Curved fuse cord
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bx + 3, by - 9);
+      ctx.quadraticCurveTo(bx + 10, by - 16, bx + 9, by - 11);
+      ctx.stroke();
+
+      // Bomb sphere + specular shine
       ctx.fillStyle = urgency > 0.72 && Math.floor(this.time * 16) % 2 === 0 ? '#ef4444' : '#1e293b';
       ctx.strokeStyle = '#fb923c';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(bx, by, 11, 0, Math.PI * 2);
+      ctx.arc(bx, by, 11.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Glowing spark
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.beginPath();
+      ctx.arc(bx - 3.5, by - 3.5, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fiery spark
       ctx.fillStyle = '#fef08a';
       ctx.beginPath();
-      ctx.arc(bx + 7, by - 10, 3.5 + Math.random() * 2, 0, Math.PI * 2);
+      ctx.arc(bx + 9, by - 12, 3.5 + Math.random() * 2.2, 0, Math.PI * 2);
       ctx.fill();
 
       // Countdown text above bomb
       ctx.font = 'bold 13px monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = urgency > 0.65 ? '#fca5a5' : '#fde047';
-      ctx.fillText(`${remSec.toFixed(1)}s`, bx, by - 16);
+      ctx.fillText(`${remSec.toFixed(1)}s`, bx, by - 17);
     }
 
-    // Local player indicator arrow ("VOCÊ")
+    // Local player indicator arrow
     if (isLocal) {
       const bob = Math.sin(this.time * 7) * 3;
-      const tipY = (isHolder ? -r - 56 : -r - 12) + bob;
+      const tipY = (isHolder ? -r - 58 : -r - 12) + bob;
       ctx.save();
       ctx.fillStyle = '#a3e635';
       ctx.strokeStyle = '#0f172a';
@@ -594,13 +772,15 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // Player name tag
-    ctx.font = 'bold 12px system-ui, sans-serif';
+    // Clean pill name tag
+    ctx.font = 'bold 11.5px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(15,23,42,0.75)';
     const label = p.disconnected ? `${p.name} (OFF)` : p.name;
-    const tw = ctx.measureText(label).width + 10;
-    ctx.fillRect(-tw / 2, r + 6, tw, 16);
+    const tw = ctx.measureText(label).width + 14;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.beginPath();
+    ctx.roundRect(-tw / 2, r + 6, tw, 17, 6);
+    ctx.fill();
     ctx.fillStyle = isLocal ? '#a3e635' : '#e2e8f0';
     ctx.fillText(label, 0, r + 18);
 
@@ -611,7 +791,7 @@ export class GameRenderer {
     const W = CONFIG.WORLD_W;
     const H = CONFIG.WORLD_H;
 
-    // Pulsing danger border vignette when local player holds the bomb and fuse is low!
+    // Pulsing danger border vignette when local player holds the bomb and fuse is low
     const bomb = state.bomb;
     if (
       !this.reduceShake &&
@@ -628,29 +808,40 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // Top-center Bomb Timer Pill
+    // Top-center Bomb Timer Pill with smooth progress bar
     ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
     ctx.strokeStyle = bomb && bomb.state === 'armed' ? (urgency > 0.7 ? '#ef4444' : '#f97316') : '#334155';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(W / 2 - 130, 12, 260, 44, 12);
+    ctx.roundRect(W / 2 - 140, 10, 280, 50, 14);
     ctx.fill();
     ctx.stroke();
 
     ctx.textAlign = 'center';
     if (bomb && bomb.state === 'armed') {
       const holder = (state.players || []).find((p) => p.id === bomb.holderId);
-      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.font = 'bold 11px system-ui, sans-serif';
       ctx.fillStyle = '#fb923c';
-      ctx.fillText(`BOMBA COM: ${holder ? holder.name.toUpperCase() : '???'}`, W / 2, 29);
-      ctx.font = 'bold 18px monospace';
+      ctx.fillText(`💣 BOMBA COM: ${holder ? holder.name.toUpperCase() : '???'}`, W / 2, 27);
+      ctx.font = '900 18px monospace';
       ctx.fillStyle = urgency > 0.7 ? '#ef4444' : '#fef08a';
-      ctx.fillText(`${remSec.toFixed(1)}s`, W / 2, 49);
+      ctx.fillText(`${remSec.toFixed(1)}s`, W / 2, 46);
+
+      // Fuse progress bar along bottom of pill
+      const pct = Math.max(0, Math.min(1, 1 - urgency));
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 115, 51, 230, 4, 2);
+      ctx.fill();
+      ctx.fillStyle = urgency > 0.7 ? '#ef4444' : '#fb923c';
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 115, 51, 230 * pct, 4, 2);
+      ctx.fill();
     } else if (state.phase === 'playing') {
       ctx.font = 'bold 14px system-ui, sans-serif';
       ctx.fillStyle = '#94a3b8';
-      ctx.fillText('PRÓXIMA BOMBA...', W / 2, 39);
+      ctx.fillText('PRÓXIMA BOMBA...', W / 2, 40);
     }
     ctx.restore();
 
@@ -658,53 +849,63 @@ export class GameRenderer {
     if (state.events && state.events.activeId && RANDOM_EVENTS[state.events.activeId]) {
       const evDef = RANDOM_EVENTS[state.events.activeId];
       ctx.save();
-      ctx.fillStyle = 'rgba(15,23,42,0.85)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.strokeStyle = evDef.color;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(W / 2 - 115, 62, 230, 26, 8);
+      ctx.roundRect(W / 2 - 120, 66, 240, 26, 9);
       ctx.fill();
       ctx.stroke();
       ctx.font = 'bold 12px monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = evDef.color;
-      ctx.fillText(evDef.label, W / 2, 79);
+      ctx.fillText(`⚡ ${evDef.label}`, W / 2, 83);
       ctx.restore();
     }
 
-    // Bottom-left local weapon & cooldowns indicator
+    // Bottom-left local weapon & dash card
     const local = (state.players || []).find((p) => p.id === options.localPlayerId);
     if (local) {
       ctx.save();
-      ctx.fillStyle = 'rgba(15,23,42,0.82)';
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 1.5;
+      const def = local.weaponId ? getWeaponDef(local.weaponId) : null;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = def ? def.color : '#334155';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(18, CONFIG.WORLD_H - 60, 230, 44, 10);
+      ctx.roundRect(18, H - 64, 248, 48, 12);
       ctx.fill();
       ctx.stroke();
 
-      const def = local.weaponId ? getWeaponDef(local.weaponId) : null;
       ctx.font = 'bold 13px monospace';
       ctx.textAlign = 'left';
       ctx.fillStyle = def ? def.color : '#94a3b8';
-      ctx.fillText(def ? `${def.name.toUpperCase()} (${local.ammo})` : 'SEM ARMA [E/PEGAR]', 30, CONFIG.WORLD_H - 40);
+      ctx.fillText(def ? `${def.name.toUpperCase()} (${local.ammo})` : 'SEM ARMA [E/PEGAR]', 30, H - 43);
 
-      const dashReady = (local.dashCooldown || 0) === 0;
-      ctx.font = '11px monospace';
-      ctx.fillStyle = dashReady ? '#a3e635' : '#64748b';
-      ctx.fillText(dashReady ? 'DASH [SHIFT] PRONTO' : 'DASH RECARREGANDO...', 30, CONFIG.WORLD_H - 24);
+      // Dash readiness bar
+      const dashPct = 1 - Math.min(1, (local.dashCooldown || 0) / CONFIG.DASH_COOLDOWN_TICKS);
+      ctx.font = 'bold 10.5px monospace';
+      ctx.fillStyle = dashPct >= 1 ? '#a3e635' : '#94a3b8';
+      ctx.fillText(dashPct >= 1 ? 'DASH PRONTO' : 'DASH...', 30, H - 25);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.beginPath();
+      ctx.roundRect(118, H - 32, 134, 6, 3);
+      ctx.fill();
+      ctx.fillStyle = dashPct >= 1 ? '#a3e635' : '#38bdf8';
+      ctx.beginPath();
+      ctx.roundRect(118, H - 32, 134 * dashPct, 6, 3);
+      ctx.fill();
       ctx.restore();
     }
 
-    // Floating banners
-    let by = 112;
+    // Floating event banners
+    let by = 116;
     for (const b of this.banners) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, b.life / 0.4);
-      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.font = '900 20px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
       ctx.fillText(b.text, W / 2 + 2, by + 2);
       ctx.fillStyle = b.color;
       ctx.fillText(b.text, W / 2, by);
