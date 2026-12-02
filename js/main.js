@@ -1,6 +1,7 @@
 // HOT POTATO — Main Application Controller (UI, Game Loop, Host/Guest Orchestration)
 import { CONFIG, USER_PREFS_DEFAULT } from './config.js';
 import { arenaOnline, normalizeRoomCode } from './online.js';
+import { pickRandomMapId } from './maps.js';
 import { createPlayer, sanitizeNickname } from './player.js';
 import { createMatchState, stepMatchSimulation } from './physics.js';
 import { HostNetcode, ClientNetcode } from './netcode.js';
@@ -308,9 +309,11 @@ function startHostMatch() {
     })
   );
 
+  const chosenMapId = app.mapId === 'random' ? pickRandomMapId() : app.mapId;
+
   app.matchState = createMatchState({
     matchId: app.matchCounter,
-    mapId: app.mapId,
+    mapId: chosenMapId,
     players,
   });
 
@@ -319,7 +322,7 @@ function startHostMatch() {
     app.hostNet.broadcastCritical({
       t: 'start',
       matchId: app.matchCounter,
-      mapId: app.mapId,
+      mapId: chosenMapId,
     });
   }
 
@@ -655,6 +658,7 @@ function handleOfflineTraining() {
   app.mode = 'offline';
   app.roomCode = 'OFFLINE';
   app.localPlayerId = 'local_p1';
+  app.mapId = 'random';
   app.roster = [
     { id: 'local_p1', peerId: 'local_p1', token: 'local', name: nick, colorIndex: 0, isHost: true, isBot: false },
     { id: 'bot_1', peerId: 'bot_1', token: 'b1', name: 'Bot Foguete', colorIndex: 1, isHost: false, isBot: true },

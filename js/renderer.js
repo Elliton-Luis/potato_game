@@ -283,7 +283,7 @@ export class GameRenderer {
     ctx.fillRect(0, 0, VW, VH);
 
     const spot = ctx.createRadialGradient(VW * 0.5, VH * 0.45, 40, VW * 0.5, VH * 0.5, VW * 0.62);
-    spot.addColorStop(0, map.id === 'cauldron' ? 'rgba(251, 146, 60, 0.11)' : 'rgba(163, 230, 53, 0.08)');
+    spot.addColorStop(0, `${map.accent}18`);
     spot.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = spot;
     ctx.fillRect(0, 0, VW, VH);

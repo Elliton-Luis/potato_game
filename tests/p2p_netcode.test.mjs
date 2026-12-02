@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { CONFIG } from '../js/config.js';
+import { MAPS, MAP_IDS, getPlayableBounds, pickRandomMapId } from '../js/maps.js';
 import { ArenaOnline, PREFIX } from '../js/online.js';
 import { createPlayer } from '../js/player.js';
 import { createMatchState, stepMatchSimulation } from '../js/physics.js';
@@ -475,5 +476,25 @@ test('parkour: larger 2200x1240 arena, wall slide, wall jump, and double jump', 
   assert.ok(p1.vy < -450, `Expected double jump upward vy, got ${p1.vy}`);
   assert.equal(p1.airJumpsLeft, 0);
 });
+
+test('maps: all 5 arenas have valid bounds, 12 spawns, weapon pads, and random map selection', () => {
+  assert.equal(MAP_IDS.length, 5);
+  const bounds = getPlayableBounds(0);
+  for (const id of MAP_IDS) {
+    const m = MAPS[id];
+    assert.ok(m.name && m.accent, `Map ${id} missing metadata`);
+    assert.ok(m.solids.length >= 10, `Map ${id} too few solids`);
+    assert.ok(m.jumpPads.length >= 3, `Map ${id} too few jumpPads`);
+    assert.ok(m.boostPads.length >= 2, `Map ${id} too few boostPads`);
+    assert.ok(m.weaponSpawns.length >= 6, `Map ${id} too few weaponSpawns`);
+    assert.equal(m.spawns.length, 12, `Map ${id} should have 12 spawns`);
+    for (const sp of m.spawns) {
+      assert.ok(sp.x > bounds.left && sp.x < bounds.right, `Spawn out of X bounds on ${id}`);
+      assert.ok(sp.y > bounds.top && sp.y < bounds.bottom, `Spawn out of Y bounds on ${id}`);
+    }
+  }
+  assert.ok(MAP_IDS.includes(pickRandomMapId()));
+});
+
 
 
